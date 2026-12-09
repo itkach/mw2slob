@@ -74,33 +74,20 @@ mkdir -p "$DEST/fonts/mathjax-newcm-font/svg"
 cp -R "$FONT_DIR" "$DEST/fonts/mathjax-newcm-font/svg/"
 echo "  Copied fonts/mathjax-newcm-font/svg/dynamic"
 
-# Copy texvc and wiki2jax extensions from mathjax/ directory
-if [ ! -f "$PROJECT_DIR/mathjax/extensions/texvc.js" ]; then
-  echo "ERROR: $PROJECT_DIR/mathjax/extensions/texvc.js not found" >&2
-  exit 1
-fi
-cp "$PROJECT_DIR/mathjax/extensions/texvc.js" "$DEST/"
-echo "  Copied texvc.js"
-
-if [ ! -f "$PROJECT_DIR/mathjax/extensions/wiki2jax.js" ]; then
-  echo "ERROR: $PROJECT_DIR/mathjax/extensions/wiki2jax.js not found" >&2
-  exit 1
-fi
-cp "$PROJECT_DIR/mathjax/extensions/wiki2jax.js" "$DEST/"
-echo "  Copied wiki2jax.js"
-
-# Copy the MediaWiki config
-if [ ! -f "$PROJECT_DIR/mw2slob/MathJax/MediaWiki.js" ]; then
-  echo "ERROR: $PROJECT_DIR/mw2slob/MathJax/MediaWiki.js not found" >&2
-  exit 1
-fi
-# With the default destination the config is already in place
-if [ "$PROJECT_DIR/mw2slob/MathJax/MediaWiki.js" -ef "$DEST/MediaWiki.js" ]; then
-  echo "  MediaWiki.js already in place"
-else
-  cp "$PROJECT_DIR/mw2slob/MathJax/MediaWiki.js" "$DEST/"
-  echo "  Copied MediaWiki.js"
-fi
+# Copy mw2slob's own files: the MediaWiki config and the texvc and wiki2jax
+# extensions. With the default destination they're already in place.
+for file in MediaWiki.js texvc.js wiki2jax.js; do
+  if [ ! -f "$PROJECT_DIR/mw2slob/MathJax/$file" ]; then
+    echo "ERROR: $PROJECT_DIR/mw2slob/MathJax/$file not found" >&2
+    exit 1
+  fi
+  if [ "$PROJECT_DIR/mw2slob/MathJax/$file" -ef "$DEST/$file" ]; then
+    echo "  $file already in place"
+  else
+    cp "$PROJECT_DIR/mw2slob/MathJax/$file" "$DEST/"
+    echo "  Copied $file"
+  fi
+done
 
 # Record the installed package versions. The record is kept outside
 # mw2slob/MathJax/, whose contents go into every dictionary, and is
