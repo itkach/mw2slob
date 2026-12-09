@@ -7,8 +7,10 @@ import re
 import typing
 from typing import Callable
 from typing import Iterable
+from typing import List
 from typing import Mapping
 from typing import Optional
+from typing import Tuple
 from urllib.parse import quote
 from urllib.parse import unquote
 from urllib.parse import urlparse
@@ -56,6 +58,8 @@ SEL_MW_MATH_ELEMENT = CSSSelector("span.mwe-math-element")
 SEL_IMG_TEX = CSSSelector('img.tex,img[class*="mwe-math-fallback"]')
 SEL_MATH_FALLBACK_IMG = CSSSelector('img[class*="mwe-math-fallback"]')
 SEL_MATHML = CSSSelector("math")
+# What wiki2jax.mjs renders besides span.mwe-math-element[data-tex]
+SEL_LEGACY_MATH = CSSSelector("img.tex[alt], img.mwe-math-fallback-image-inline[alt]")
 SEL_A_NEW = CSSSelector("a.new")
 SEL_A_HREF_CITE = CSSSelector('a[href^="#cite"]')
 SEL_A_IPA = CSSSelector("span.IPA>a")
@@ -444,6 +448,16 @@ def mk_article_header(summary_child, details):
 MATH_JAX_SCRIPTS = """<script type="importmap">
 {"imports":{"mathjax/":"./~/MathJax/"}}</script>
 <script type="module" src="./~/MathJax/MediaWiki.js"></script>"""
+# In articles with formulas rendered in the dictionary reader
+MATH_JAX_MARKER = "~/MathJax/MediaWiki.js"
+
+# The stylesheet formulas rendered at build time need, a dictionary resource
+MATHJAX_STYLESHEET = "~/css/mathjax.css"
+MATHJAX_STYLESHEET_LINK = f'<link rel="stylesheet" href="{MATHJAX_STYLESHEET}" type="text/css">'
+
+# Where a formula rendered at build time goes in the serialized article
+MATH_PLACEHOLDER = "mw2slob-math {}"
+MATH_PLACEHOLDER_RE = re.compile(r"<!--mw2slob-math (\d+)-->")
 
 # <html> and <head> are omitted on purpose: HTML5 makes both optional (a
 # browser infers them, collecting any leading tags like the <link>s below
@@ -468,7 +482,8 @@ def wrap_rtl(text):
 def add_math_speech(doc, speak: Callable[[str], Optional[str]]):
     """Gives each formula a spoken description, made by speak from the
     formula's MathML, as the aria-label of the element MathJax renders the
-    formula from (wiki2jax.js moves it to the rendered formula)."""
+    formula from, which goes to the rendered formula (see wiki2jax.mjs and
+    render_math)."""
     for item in SEL_MW_MATH_ELEMENT(doc):
         mathml = SEL_MATHML(item)
         if mathml:
@@ -478,12 +493,64 @@ def add_math_speech(doc, speak: Callable[[str], Optional[str]]):
                 item.set("aria-label", speech)
 
 
+def is_alone(item) -> bool:
+    """Whether a formula is the only content of its parent, but for
+    whitespace, as in <dd><span ...></span></dd>; isAlone in wiki2jax.mjs."""
+    parent = item.getparent()
+    return (
+        parent is not None
+        and len(parent) == 1
+        and not (parent.text or "").strip()
+        and not (item.tail or "").strip()
+    )
+
+
+def render_math(
+    doc, render: Callable[[List[dict]], List[Optional[str]]]
+) -> Tuple[List[str], bool]:
+    """Replaces each formula wiki2jax.mjs would render with a placeholder
+    (MATH_PLACEHOLDER) for its HTML rendered by render, laid out as
+    wiki2jax.mjs lays it out, with its spoken description (see
+    add_math_speech). Returns the HTML in placeholder order, and whether any
+    formula is left for wiki2jax.mjs to render in the dictionary reader: those
+    render gives no HTML for."""
+    items = [(item, item.get("data-tex")) for item in SEL_MW_MATH_ELEMENT(doc) if item.get("data-tex")]
+    items += [
+        (item, item.get("alt"))
+        for item in SEL_LEGACY_MATH(doc)
+        if not any(a.get("data-tex") for a in item.iterancestors("span"))
+    ]
+    if not items:
+        return [], False
+    formulas = [
+        {
+            "tex": tex,
+            "block": "mwe-math-element-block" in (item.get("class") or "").split(),
+            "alone": is_alone(item),
+            "label": item.get("aria-label") if item.get("role") == "math" else None,
+        }
+        for item, tex in items
+    ]
+    rendered = []
+    in_reader = False
+    for (item, _), html in zip(items, render(formulas)):
+        if html is None:
+            in_reader = True
+            continue
+        placeholder = lxml.html.HtmlComment(MATH_PLACEHOLDER.format(len(rendered)))
+        placeholder.tail = item.tail
+        item.getparent().replace(item, placeholder)
+        rendered.append(html)
+    return rendered, in_reader
+
+
 def convert(
     params: ConvertParams,
     filters: Iterable,
     namespaces: Mapping[str, str],
     interwiki: Mapping[str, str],
     speak: Optional[Callable[[str], Optional[str]]] = None,
+    render: Optional[Callable[[List[dict]], List[Optional[str]]]] = None,
 ):
     (
         title,
@@ -621,10 +688,14 @@ def convert(
         item.attrib.pop("title")
 
     has_math = len(SEL_MATH(doc)) > 0
+    # Formulas rendered here, and whether any are left for the reader
+    rendered_math, math_in_reader = (
+        render_math(doc, render) if has_math and render else ([], has_math)
+    )
 
     if has_math:
         # Modern math: MediaWiki.js replaces the whole span.mwe-math-element
-        # (see MATH_SELECTOR in MathJax/wiki2jax.js) once it has data-tex,
+        # (see MATH_SELECTOR in MathJax/wiki2jax.mjs) once it has data-tex,
         # so the nested fallback <img> never needs to actually load
         # anything. But keep the element itself (rather than dropping it):
         # its width/height/vertical-align inline style, set by MediaWiki
@@ -632,7 +703,7 @@ def convert(
         # amount of layout space before MathJax has run, avoiding a
         # layout jump when the SVG is inserted. Strip src/srcset (the
         # unreachable Wikimedia URL) and alt (so no raw TeX/MathML text
-        # shows as a placeholder, and so it stops matching wiki2jax.js's
+        # shows as a placeholder, and so it stops matching wiki2jax.mjs's
         # *legacy* image selector, which requires [alt] - leaving alt in
         # place would otherwise make every formula render twice, once via
         # the span and once via this same img).
@@ -681,7 +752,9 @@ def convert(
     for item in SEL_LINKS_ELEMENTS(doc):
         item.drop_tree()
 
-    math_jax = MATH_JAX_SCRIPTS if has_math else ""
+    math_head = (MATHJAX_STYLESHEET_LINK if rendered_math else "") + (
+        MATH_JAX_SCRIPTS if math_in_reader else ""
+    )
     # Cleaner(page_structure=True) above rewrites the original <html> root
     # into a <div> (its documented way of stripping page-structure markup),
     # so serializing doc itself would emit that leftover, meaningless <div>
@@ -693,8 +766,10 @@ def convert(
     if content_root is None:
         content_root = doc
     serialized = str(lxml.html.tostring(content_root, encoding="unicode"))
+    if rendered_math:
+        serialized = MATH_PLACEHOLDER_RE.sub(lambda m: rendered_math[int(m[1])], serialized)
     result = "".join(
-        (DOCTYPE, CSS_LINKS, math_jax, wrap_rtl(serialized) if rtl else serialized)
+        (DOCTYPE, CSS_LINKS, math_head, wrap_rtl(serialized) if rtl else serialized)
     ).encode(encoding)
 
     return result

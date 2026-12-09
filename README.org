@@ -93,6 +93,18 @@
     pip install git+https://github.com/itkach/mw2slob.git
     #+END_SRC
 
+*** Math
+
+    ~mw2slob~ renders formulas to SVG with [[https://www.mathjax.org][MathJax]] when it makes a
+    dictionary, which needs a JavaScript runtime: [[https://bun.sh][Bun]], [[https://nodejs.org][Node.js]] or [[https://deno.com][Deno]].
+    It uses the first of these it finds on ~PATH~, or the one given
+    with ~--js-runtime~. Without one, or with ~--math-in-browser~,
+    dictionaries include MathJax instead, and formulas are rendered
+    in the dictionary reader, when an article is opened. So are
+    formulas with text in a script MathJax's fonts don't cover, such
+    as Arabic, Thai or Chinese, which only the reader can measure;
+    dictionaries with such formulas include MathJax too.
+
 *** Math speech
 
     ~mw2slob~ gives each formula a spoken description, which
@@ -105,10 +117,8 @@
     uvx --from 'mw2slob[speech] @ git+https://github.com/itkach/mw2slob' mw2slob --help
     pip install 'mw2slob[speech] @ git+https://github.com/itkach/mw2slob.git'
     #+END_SRC
-    or a JavaScript runtime: [[https://bun.sh][Bun]], [[https://nodejs.org][Node.js]] or [[https://deno.com][Deno]]. ~mw2slob~ uses
-    the first of these it finds on ~PATH~, or the one given with
-    ~--js-runtime~. Without either, dictionaries are made without
-    math speech.
+    or a JavaScript runtime, as for rendering formulas. Without either,
+    dictionaries are made without math speech.
 
 
 ** Usage

@@ -13,6 +13,8 @@ from typing import Tuple
 import slob
 
 from . import convert
+from . import js_host
+from . import math_render
 from . import math_speech
 from . import siteinfo as si
 
@@ -62,6 +64,7 @@ class Defaults:
     min_bin_size = 384
     observer = default_observer()
     no_math = False
+    math_in_browser = False
     no_math_speech = False
     js_runtime = None
     html_encoding = "utf-8"
@@ -71,12 +74,17 @@ log = logging.getLogger(__name__)
 
 HTML_CHARSET_TMPL = "text/html;charset={0}"
 
+# With JavaScript modules (MathJax/*.mjs), as such in every JavaScript runtime
+MIME_TYPES = {**slob.MIME_TYPES, "mjs": slob.MIME_JS}
+
 
 SELECTORS = []
 INTERWIKI: Mapping[str, str] = {}
 NAMESPACES: Mapping[str, str] = {}
 SPEECH: Optional[math_speech.Config] = None
 SPEAKER: Optional[math_speech.Speaker] = None
+RENDER: Optional[math_render.Config] = None
+RENDERER: Optional[math_render.Renderer] = None
 
 
 def speak(mathml: str) -> Optional[str]:
@@ -93,10 +101,18 @@ def speak(mathml: str) -> Optional[str]:
         return None
 
 
-def process_initializer(css_selectors, interwikimap, namespaces, speech):
-    global SPEECH
+def render(formulas: List[dict]) -> List[Optional[str]]:
+    global RENDERER
+    if RENDERER is None:
+        RENDERER = math_render.Renderer(RENDER)
+    return RENDERER.render(formulas)
+
+
+def process_initializer(css_selectors, interwikimap, namespaces, speech, render):
+    global SPEECH, RENDER
     logging.basicConfig()
     SPEECH = speech
+    RENDER = render
     for css_selector in css_selectors:
         if ":contains(" in css_selector:
             # selectors using :contains() can't be reused,
@@ -134,7 +150,12 @@ def safe_convert(
         if text is None:
             return title, aliases, b"", None
         html = convert.convert(
-            params, SELECTORS, NAMESPACES, INTERWIKI, speak if SPEECH else None
+            params,
+            SELECTORS,
+            NAMESPACES,
+            INTERWIKI,
+            speak if SPEECH else None,
+            render if RENDER else None,
         )
         return title, aliases, html, None
     except KeyboardInterrupt:
@@ -152,13 +173,18 @@ def run(
     namespaces: Mapping[str, dict],
     html_encoding: str,
     speech: Optional[math_speech.Config] = None,
-):
+    render: Optional[math_render.Config] = None,
+) -> int:
+    """Adds the converted articles to slb. Returns how many of them have
+    formulas rendered in the dictionary reader."""
     pool = multiprocessing.Pool(
         None,
         process_initializer,
-        [filters, interwikimap, namespaces, speech],
+        [filters, interwikimap, namespaces, speech, render],
     )
     html_content_type = HTML_CHARSET_TMPL.format(html_encoding)
+    math_jax_marker = convert.MATH_JAX_MARKER.encode(html_encoding)
+    math_in_reader = 0
     try:
         resulti = pool.imap_unordered(safe_convert, articles, chunksize=100)
         for title, aliases, text, error in resulti:
@@ -170,6 +196,8 @@ def run(
                     if aliases:
                         keys += aliases
                     slb.add(text, *keys, content_type=html_content_type)
+                    if math_jax_marker in text:
+                        math_in_reader += 1
                     print(f"S {title} ({len(text)})")
                 else:
                     print(f"E {title}")
@@ -180,6 +208,7 @@ def run(
         raise
     finally:
         pool.terminate()
+    return math_in_reader
 
 
 def create_slob(
@@ -191,6 +220,7 @@ def create_slob(
     workdir=Defaults.workdir,
     min_bin_size=Defaults.min_bin_size,
     no_math=Defaults.no_math,
+    math_in_browser=Defaults.math_in_browser,
     no_math_speech=Defaults.no_math_speech,
     js_runtime=Defaults.js_runtime,
     observer=Defaults.observer,
@@ -220,12 +250,32 @@ def create_slob(
             for (name, value) in tags.items():
                 slb.tag(name, value)
 
+        js_runtime_path = js_host.find_js_runtime(js_runtime)
+        if js_runtime and not js_runtime_path:
+            log.warning("JavaScript runtime %s not found", js_runtime)
+
+        render = None
+        if not no_math:
+            if math_in_browser:
+                p("Math: rendered in the browser\n")
+            else:
+                render, description, stylesheet = math_render.configure(js_runtime_path)
+                if render:
+                    p(f"Math: rendered at build time, {description}\n")
+                    slb.add(
+                        stylesheet.encode("utf-8"),
+                        convert.MATHJAX_STYLESHEET,
+                        content_type="text/css",
+                    )
+                else:
+                    p(f"Math: rendered in the browser, {description}\n")
+
         speech = None
         if not no_math and not no_math_speech:
-            speech, description = math_speech.configure(info.sitelang, js_runtime)
+            speech, description = math_speech.configure(info.sitelang, js_runtime_path)
             p(f"Math speech: {description if speech else 'off, ' + description}\n")
 
-        run(
+        math_in_reader = run(
             slb,
             articles,
             filters,
@@ -233,15 +283,27 @@ def create_slob(
             info.namespaces,
             html_encoding,
             speech,
+            render,
         )
 
         include_built_in = {"js", "css", "images"}
 
-        if not no_math:
+        if render and math_in_reader:
+            p(
+                f"\nMath: some formulas in {math_in_reader} articles are better "
+                "rendered in the dictionary reader, including MathJax\n"
+            )
+        if not no_math and (not render or math_in_reader):
             include_built_in.add("MathJax")
 
         content_dir = os.path.dirname(__file__)
-        slob.add_dir(slb, content_dir, include_only=include_built_in, prefix="~/")
+        slob.add_dir(
+            slb,
+            content_dir,
+            include_only=include_built_in,
+            prefix="~/",
+            mime_types=MIME_TYPES,
+        )
         if content_dirs:
             for content_dir in content_dirs:
                 slob.add_dir(slb, content_dir)

@@ -47,7 +47,7 @@ build-backend = "setuptools.build_meta"
 include = ["mw2slob*"]
 
 [tool.setuptools.package-data]
-mw2slob = ["css/**/*", "js/**/*", "images/**/*", "filters/**/*", "MathJax/**/*", "speech/**/*"]
+mw2slob = ["css/**/*", "js/**/*", "images/**/*", "filters/**/*", "MathJax/**/*", "render/**/*", "speech/**/*"]
 
 # Version comes from `git describe` (e.g. tag 1.1, 15 commits past it ->
 # 1.1.post15+g<hash>) instead of being hand-maintained here - see

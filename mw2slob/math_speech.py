@@ -7,21 +7,18 @@ Node or Deno) through speech/mathcat.mjs.
 """
 
 import importlib.metadata
-import json
 import logging
 import os
-import shutil
-import subprocess
 from dataclasses import dataclass
 from typing import Optional
+
+from .js_host import JSProcess
 
 log = logging.getLogger(__name__)
 
 SPEECH_DIR = os.path.join(os.path.dirname(__file__), "speech")
 MATHCAT_WASM = os.path.join(SPEECH_DIR, "mathcat.wasm")
 MATHCAT_JS_HOST = os.path.join(SPEECH_DIR, "mathcat.mjs")
-
-JS_RUNTIMES = ("bun", "node", "deno")
 
 
 class MathCATError(Exception):
@@ -63,45 +60,22 @@ class JSHost:
     """Runs mathcat.wasm in a JavaScript runtime subprocess."""
 
     def __init__(self, runtime: str):
-        command = [runtime]
-        if os.path.basename(runtime).startswith("deno"):
-            command += ["run", "--allow-read"]
-        command += [MATHCAT_JS_HOST, MATHCAT_WASM]
-        self.process = subprocess.Popen(
-            command,
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            encoding="utf-8",
+        self.process = JSProcess(
+            runtime, MATHCAT_JS_HOST, MATHCAT_WASM, deno_permissions=["--allow-read"]
         )
         self.description = runtime
 
     def close(self):
-        self.process.stdin.close()
-        self.process.wait()
+        self.process.close()
 
     def call(self, name: str, text: Optional[str] = None) -> str:
         request = {"call": name}
         if text is not None:
             request["text"] = text
-        self.process.stdin.write(json.dumps(request) + "\n")
-        self.process.stdin.flush()
-        line = self.process.stdout.readline()
-        if not line:
-            raise RuntimeError(f"{self.description} exited")
-        response = json.loads(line)
+        response = self.process.request(request)
         if response["status"]:
             raise MathCATError(response["text"])
         return response["text"]
-
-
-def find_js_runtime(runtime: Optional[str] = None) -> Optional[str]:
-    """Path of the given JavaScript runtime (name or path), or of the first
-    of JS_RUNTIMES found on PATH."""
-    for name in (runtime,) if runtime else JS_RUNTIMES:
-        path = shutil.which(name)
-        if path:
-            return path
-    return None
 
 
 @dataclass(frozen=True)
@@ -174,15 +148,13 @@ def match_language(language: str, available: list) -> Optional[str]:
 
 
 def configure(site_language: str, js_runtime: Optional[str] = None):
-    """Checks that speech can be generated for site_language.
+    """Checks that speech can be generated for site_language, with wasmtime
+    or js_runtime, the path of the JavaScript runtime to use, if any.
 
     Returns (Config for open_speaker(), what will generate the speech), or
     (None, the reason there will be no speech).
     """
-    js_runtime_path = find_js_runtime(js_runtime)
-    if js_runtime and not js_runtime_path:
-        log.warning("JavaScript runtime %s not found", js_runtime)
-    host = _open_host(js_runtime_path)
+    host = _open_host(js_runtime)
     if host is None:
         return None, (
             "install mw2slob[speech] or a JavaScript runtime (bun, node or deno)"
@@ -191,7 +163,7 @@ def configure(site_language: str, js_runtime: Optional[str] = None):
         language = match_language(site_language, host.call("languages").split())
         if language is None:
             return None, f"MathCAT has no speech rules for {site_language}"
-        config = Config(language=language, js_runtime=js_runtime_path)
+        config = Config(language=language, js_runtime=js_runtime)
         description = Speaker(config, host).description
     finally:
         host.close()

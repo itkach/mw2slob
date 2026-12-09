@@ -1,8 +1,10 @@
 #!/usr/bin/env sh
 # update-mathjax - Install MathJax 4 for mw2slob
 #
-# This script installs MathJax 4 and copies the necessary files
-# to mw2slob/MathJax/ for browser use.
+# This script installs MathJax 4 and copies the necessary files to
+# mw2slob/MathJax/, which go into dictionaries rendered in the browser and
+# which mw2slob runs itself to render formulas at build time, and to
+# mw2slob/render/, the rest of what it needs for that.
 #
 # Usage: ./update-mathjax [destination]
 #   destination: path to mw2slob directory (default: the mw2slob
@@ -11,23 +13,27 @@
 set -e
 
 PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
-DEST="${1:-$PROJECT_DIR/mw2slob}/MathJax"
+PACKAGE_DIR="${1:-$PROJECT_DIR/mw2slob}"
+DEST="$PACKAGE_DIR/MathJax"
+RENDER_DIR="$PACKAGE_DIR/render"
 MJX_PKG="mathjax"
+# mhchem's arrows and such, which mathjax doesn't depend on
+MHCHEM_FONT_PKG="@mathjax/mathjax-mhchem-font-extension"
 
 echo "MathJax 4 update for mw2slob"
 echo "Destination: $DEST"
 echo "Project directory: $PROJECT_DIR"
 
-# Create destination directory
-mkdir -p "$DEST"
+# Create destination directories
+mkdir -p "$DEST" "$RENDER_DIR"
 
 # Install the prebuilt MathJax 4 package into a temporary directory,
 # removed on exit, so the project has no npm files of its own
 NPM_DIR="$(mktemp -d "${TMPDIR:-/tmp}/update-mathjax.XXXXXX")"
 trap 'rm -rf "$NPM_DIR"' EXIT
 trap 'exit 1' INT TERM
-echo "Installing $MJX_PKG@4..."
-npm install --prefix "$NPM_DIR" --no-audit --no-fund "$MJX_PKG@4" 2>&1 | tail -3
+echo "Installing $MJX_PKG@4 and $MHCHEM_FONT_PKG@4..."
+npm install --prefix "$NPM_DIR" --no-audit --no-fund "$MJX_PKG@4" "$MHCHEM_FONT_PKG@4" 2>&1 | tail -3
 
 # Verify installation
 MJX_DIR="$NPM_DIR/node_modules/$MJX_PKG"
@@ -74,9 +80,27 @@ mkdir -p "$DEST/fonts/mathjax-newcm-font/svg"
 cp -R "$FONT_DIR" "$DEST/fonts/mathjax-newcm-font/svg/"
 echo "  Copied fonts/mathjax-newcm-font/svg/dynamic"
 
+# The mhchem extension loads its font from here
+MHCHEM_FONT="$NPM_DIR/node_modules/$MHCHEM_FONT_PKG/svg.js"
+if [ ! -f "$MHCHEM_FONT" ]; then
+  echo "ERROR: $MHCHEM_FONT not found" >&2
+  exit 1
+fi
+mkdir -p "$DEST/fonts/mathjax-mhchem-font-extension"
+cp "$MHCHEM_FONT" "$DEST/fonts/mathjax-mhchem-font-extension/"
+echo "  Copied fonts/mathjax-mhchem-font-extension/svg.js"
+
+# The DOM MathJax renders into outside a browser
+if [ ! -f "$MJX_DIR/adaptors/liteDOM.js" ]; then
+  echo "ERROR: $MJX_DIR/adaptors/liteDOM.js not found" >&2
+  exit 1
+fi
+cp "$MJX_DIR/adaptors/liteDOM.js" "$RENDER_DIR/"
+echo "  Copied adaptors/liteDOM.js to $RENDER_DIR"
+
 # Copy mw2slob's own files: the MediaWiki config and the texvc and wiki2jax
 # extensions. With the default destination they're already in place.
-for file in MediaWiki.js texvc.js wiki2jax.js; do
+for file in MediaWiki.js texvc.mjs wiki2jax.mjs; do
   if [ ! -f "$PROJECT_DIR/mw2slob/MathJax/$file" ]; then
     echo "ERROR: $PROJECT_DIR/mw2slob/MathJax/$file not found" >&2
     exit 1
@@ -93,13 +117,13 @@ done
 # mw2slob/MathJax/, whose contents go into every dictionary, and is
 # written only when updating the project's own copy, since it describes
 # that copy.
-VERSIONS="$(for pkg in mathjax @mathjax/mathjax-newcm-font; do
+VERSIONS="$(for pkg in mathjax @mathjax/mathjax-newcm-font "$MHCHEM_FONT_PKG"; do
   echo "$pkg@$(node -p 'require(process.argv[1]).version' "$NPM_DIR/node_modules/$pkg/package.json")"
 done)"
 echo ""
 echo "Installed versions:"
 echo "$VERSIONS" | sed 's/^/  /'
-if [ "$PROJECT_DIR/mw2slob/MathJax" -ef "$DEST" ]; then
+if [ "$PROJECT_DIR/mw2slob" -ef "$PACKAGE_DIR" ]; then
   echo "$VERSIONS" > "$PROJECT_DIR/mathjax/versions.txt"
   echo "  Recorded in mathjax/versions.txt"
 fi

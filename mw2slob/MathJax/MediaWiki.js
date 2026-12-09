@@ -9,8 +9,8 @@
  * then renders every MediaWiki math element found in the document.
  */
 
-import { TEXVC_MACROS } from './texvc.js';
-import { renderMath } from './wiki2jax.js';
+import { TEXVC_MACROS } from './texvc.mjs';
+import { renderMath } from './wiki2jax.mjs';
 
 // Absolute URL of this MathJax directory. Must be absolute (not e.g.
 // "./~/MathJax/") because the loader's own require() below runs from

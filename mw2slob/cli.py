@@ -76,6 +76,7 @@ def run(outname, info, articles, args):
         workdir=args.workdir,
         min_bin_size=args.bin_size,
         no_math=args.no_math,
+        math_in_browser=args.math_in_browser,
         no_math_speech=args.no_math_speech,
         js_runtime=args.js_runtime,
         html_encoding=args.html_encoding,
@@ -423,6 +424,17 @@ def arg_parser():
     )
 
     base_parser.add_argument(
+        "--math-in-browser",
+        action="store_true",
+        help=(
+            "Include MathJax in the dictionary to render formulas in the "
+            "dictionary reader, instead of rendering them when building it. "
+            "Formulas are rendered in the reader anyway if no JavaScript "
+            "runtime is found"
+        ),
+    )
+
+    base_parser.add_argument(
         "--no-math-speech",
         action="store_true",
         help=(
@@ -435,9 +447,9 @@ def arg_parser():
         "--js-runtime",
         type=str,
         help=(
-            "JavaScript runtime (name or path of bun, node or deno) to use "
-            "for math speech when wasmtime is not available. "
-            "Default: first of bun, node, deno found on PATH"
+            "JavaScript runtime (name or path of bun, node or deno) to "
+            "render formulas with, and for math speech when wasmtime is not "
+            "available. Default: first of bun, node, deno found on PATH"
         ),
     )
 

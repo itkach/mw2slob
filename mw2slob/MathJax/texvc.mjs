@@ -1,5 +1,5 @@
 /**
- * texvc.js - MediaWiki texvc-compatible macros for MathJax 4
+ * texvc.mjs - MediaWiki texvc-compatible macros for MathJax 4
  *
  * MediaWiki's texvc/mathoid TeX dialect defines a number of macros and
  * symbols that are not part of plain TeX/LaTeX. MathJax 4 has no
