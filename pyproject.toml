@@ -21,6 +21,18 @@ dependencies = [
     "lxml_html_clean",
 ]
 
+[project.optional-dependencies]
+# Math speech: wasmtime runs MathCAT in mw2slob's own process. Without it,
+# mw2slob runs MathCAT in a JavaScript runtime, if there is one, or leaves
+# speech out. wasmtime is only installed where it publishes binary wheels:
+# elsewhere installing it fails, or installs one that can't load.
+speech = [
+    """wasmtime; \
+    (sys_platform == "linux" and (platform_machine == "x86_64" or platform_machine == "aarch64")) \
+    or (sys_platform == "darwin" and (platform_machine == "x86_64" or platform_machine == "arm64")) \
+    or (sys_platform == "win32" and (platform_machine == "AMD64" or platform_machine == "ARM64"))""",
+]
+
 [project.urls]
 Homepage = "http://github.com/itkach/mw2slob"
 
@@ -35,7 +47,7 @@ build-backend = "setuptools.build_meta"
 include = ["mw2slob*"]
 
 [tool.setuptools.package-data]
-mw2slob = ["css/**/*", "js/**/*", "images/**/*", "filters/**/*", "MathJax/**/*"]
+mw2slob = ["css/**/*", "js/**/*", "images/**/*", "filters/**/*", "MathJax/**/*", "speech/**/*"]
 
 # Version comes from `git describe` (e.g. tag 1.1, 15 commits past it ->
 # 1.1.post15+g<hash>) instead of being hand-maintained here - see

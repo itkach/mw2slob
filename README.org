@@ -93,6 +93,23 @@
     pip install git+https://github.com/itkach/mw2slob.git
     #+END_SRC
 
+*** Math speech
+
+    ~mw2slob~ gives each formula a spoken description, which
+    dictionary readers can use to read articles aloud, math included.
+    The descriptions are made by [[https://github.com/daisy/MathCAT][MathCAT]], which needs either the
+    ~speech~ extra, which installs [[https://github.com/bytecodealliance/wasmtime-py][wasmtime]] (available for Linux,
+    macOS and Windows on x86-64 and ARM64):
+    #+BEGIN_SRC sh
+    uv sync --extra speech
+    uvx --from 'mw2slob[speech] @ git+https://github.com/itkach/mw2slob' mw2slob --help
+    pip install 'mw2slob[speech] @ git+https://github.com/itkach/mw2slob.git'
+    #+END_SRC
+    or a JavaScript runtime: [[https://bun.sh][Bun]], [[https://nodejs.org][Node.js]] or [[https://deno.com][Deno]]. ~mw2slob~ uses
+    the first of these it finds on ~PATH~, or the one given with
+    ~--js-runtime~. Without either, dictionaries are made without
+    math speech.
+
 
 ** Usage
 

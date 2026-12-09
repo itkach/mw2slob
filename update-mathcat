@@ -1,0 +1,38 @@
+#!/usr/bin/env sh
+# update-mathcat - Build MathCAT for mw2slob's formula speech
+#
+# Updates the MathCAT crate to the latest compatible release (recorded in
+# mathcat/Cargo.lock), compiles mathcat/ to WebAssembly and copies the
+# module to mw2slob/speech/mathcat.wasm. Needs Rust with rustup.
+#
+# Usage: ./update-mathcat
+
+set -e
+
+PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
+CRATE_DIR="$PROJECT_DIR/mathcat"
+DEST="$PROJECT_DIR/mw2slob/speech"
+TARGET=wasm32-unknown-unknown
+
+# Build in a temporary directory, removed on exit, so the project has no
+# build output of its own
+BUILD_DIR="$(mktemp -d "${TMPDIR:-/tmp}/update-mathcat.XXXXXX")"
+trap 'rm -rf "$BUILD_DIR"' EXIT
+trap 'exit 1' INT TERM
+
+rustup target add "$TARGET"
+
+cd "$CRATE_DIR"
+cargo update
+# getrandom, which the zip crate depends on, otherwise imports
+# wasm-bindgen's JavaScript glue; MathCAT never needs random numbers, and
+# without imports the module runs in any WebAssembly host.
+RUSTFLAGS='--cfg getrandom_backend="unsupported"' \
+  cargo build --release --target "$TARGET" --target-dir "$BUILD_DIR"
+
+mkdir -p "$DEST"
+cp "$BUILD_DIR/$TARGET/release/mw2slob_mathcat.wasm" "$DEST/mathcat.wasm"
+
+echo ""
+echo "MathCAT $(cargo pkgid mathcat | sed 's/.*[@#]//') built into $DEST/mathcat.wasm"
+ls -la "$DEST/mathcat.wasm"

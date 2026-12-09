@@ -13,7 +13,9 @@
  * offline, so convert.py already strips its src/srcset.
  *
  * This module finds those elements and replaces each one with an SVG
- * rendered locally by MathJax, so no network access is needed.
+ * rendered locally by MathJax, so no network access is needed. A spoken
+ * description convert.py gave the element (role and aria-label) moves to
+ * the rendered formula.
  */
 
 const MATH_SELECTOR = 'span.mwe-math-element[data-tex]';
@@ -61,6 +63,11 @@ async function renderOne(node, tex, display) {
   } catch (err) {
     console.error('[wiki2jax] failed to render "%s": %s', tex, err.message);
     return;
+  }
+  for (const name of ['role', 'aria-label']) {
+    if (node.hasAttribute(name)) {
+      typeset.setAttribute(name, node.getAttribute(name));
+    }
   }
   node.replaceWith(typeset);
 }

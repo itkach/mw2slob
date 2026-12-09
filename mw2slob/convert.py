@@ -5,14 +5,17 @@ import logging
 import math
 import re
 import typing
+from typing import Callable
 from typing import Iterable
 from typing import Mapping
+from typing import Optional
 from urllib.parse import quote
 from urllib.parse import unquote
 from urllib.parse import urlparse
 from urllib.parse import urlunparse
 
 import cssutils
+import lxml.etree
 import lxml.html
 import lxml.html.clean
 from lxml.cssselect import CSSSelector
@@ -52,6 +55,7 @@ NEWLINE_RE = re.compile(r"[\n]{2,}")
 SEL_MW_MATH_ELEMENT = CSSSelector("span.mwe-math-element")
 SEL_IMG_TEX = CSSSelector('img.tex,img[class*="mwe-math-fallback"]')
 SEL_MATH_FALLBACK_IMG = CSSSelector('img[class*="mwe-math-fallback"]')
+SEL_MATHML = CSSSelector("math")
 SEL_A_NEW = CSSSelector("a.new")
 SEL_A_HREF_CITE = CSSSelector('a[href^="#cite"]')
 SEL_A_IPA = CSSSelector("span.IPA>a")
@@ -461,11 +465,25 @@ def wrap_rtl(text):
     return f'<div dir="rtl" class="rtl">{text}</div>'
 
 
+def add_math_speech(doc, speak: Callable[[str], Optional[str]]):
+    """Gives each formula a spoken description, made by speak from the
+    formula's MathML, as the aria-label of the element MathJax renders the
+    formula from (wiki2jax.js moves it to the rendered formula)."""
+    for item in SEL_MW_MATH_ELEMENT(doc):
+        mathml = SEL_MATHML(item)
+        if mathml:
+            speech = speak(lxml.etree.tostring(mathml[0], encoding="unicode"))
+            if speech:
+                item.set("role", "math")
+                item.set("aria-label", speech)
+
+
 def convert(
     params: ConvertParams,
     filters: Iterable,
     namespaces: Mapping[str, str],
     interwiki: Mapping[str, str],
+    speak: Optional[Callable[[str], Optional[str]]] = None,
 ):
     (
         title,
@@ -481,6 +499,10 @@ def convert(
     ) = params
     text = NEWLINE_RE.sub("\n", text)
     doc = fromstring(text)
+
+    # Before CLEANER, which removes the MathML
+    if speak:
+        add_math_speech(doc, speak)
 
     x_url = functools.partial(
         convert_url,

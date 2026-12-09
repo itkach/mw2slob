@@ -76,6 +76,8 @@ def run(outname, info, articles, args):
         workdir=args.workdir,
         min_bin_size=args.bin_size,
         no_math=args.no_math,
+        no_math_speech=args.no_math_speech,
+        js_runtime=args.js_runtime,
         html_encoding=args.html_encoding,
         tags=tags,
         filters=filters,
@@ -417,6 +419,25 @@ def arg_parser():
         help=(
             "Do not include MathJax resources into dictionary "
             "(articles do not use math markup)"
+        ),
+    )
+
+    base_parser.add_argument(
+        "--no-math-speech",
+        action="store_true",
+        help=(
+            "Do not give formulas spoken descriptions (used by read-aloud "
+            "in dictionary readers)"
+        ),
+    )
+
+    base_parser.add_argument(
+        "--js-runtime",
+        type=str,
+        help=(
+            "JavaScript runtime (name or path of bun, node or deno) to use "
+            "for math speech when wasmtime is not available. "
+            "Default: first of bun, node, deno found on PATH"
         ),
     )
 

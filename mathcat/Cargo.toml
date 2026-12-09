@@ -1,0 +1,18 @@
+# MathCAT (https://github.com/daisy/MathCAT) as a WebAssembly module that
+# mw2slob runs to give each formula a spoken description. Built by
+# update-mathcat into mw2slob/speech/mathcat.wasm.
+[package]
+name = "mw2slob-mathcat"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+# Speech rules for every language, no braille.
+mathcat = { version = "0.7", default-features = false, features = ["include-zip", "lang-all"] }
+
+[profile.release]
+lto = true

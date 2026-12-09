@@ -13,6 +13,7 @@ from typing import Tuple
 import slob
 
 from . import convert
+from . import math_speech
 from . import siteinfo as si
 
 times = {}
@@ -61,6 +62,8 @@ class Defaults:
     min_bin_size = 384
     observer = default_observer()
     no_math = False
+    no_math_speech = False
+    js_runtime = None
     html_encoding = "utf-8"
 
 
@@ -72,10 +75,28 @@ HTML_CHARSET_TMPL = "text/html;charset={0}"
 SELECTORS = []
 INTERWIKI: Mapping[str, str] = {}
 NAMESPACES: Mapping[str, str] = {}
+SPEECH: Optional[math_speech.Config] = None
+SPEAKER: Optional[math_speech.Speaker] = None
 
 
-def process_initializer(css_selectors, interwikimap, namespaces):
+def speak(mathml: str) -> Optional[str]:
+    global SPEAKER, SPEECH
+    if SPEECH is None:
+        return None
+    try:
+        if SPEAKER is None:
+            SPEAKER = math_speech.open_speaker(SPEECH)
+        return SPEAKER.speak(mathml)
+    except Exception:
+        log.exception("Math speech unavailable")
+        SPEECH = SPEAKER = None
+        return None
+
+
+def process_initializer(css_selectors, interwikimap, namespaces, speech):
+    global SPEECH
     logging.basicConfig()
+    SPEECH = speech
     for css_selector in css_selectors:
         if ":contains(" in css_selector:
             # selectors using :contains() can't be reused,
@@ -112,7 +133,9 @@ def safe_convert(
     try:
         if text is None:
             return title, aliases, b"", None
-        html = convert.convert(params, SELECTORS, NAMESPACES, INTERWIKI)
+        html = convert.convert(
+            params, SELECTORS, NAMESPACES, INTERWIKI, speak if SPEECH else None
+        )
         return title, aliases, html, None
     except KeyboardInterrupt:
         raise
@@ -128,11 +151,12 @@ def run(
     interwikimap: Iterable[Mapping[str, str]],
     namespaces: Mapping[str, dict],
     html_encoding: str,
+    speech: Optional[math_speech.Config] = None,
 ):
     pool = multiprocessing.Pool(
         None,
         process_initializer,
-        [filters, interwikimap, namespaces],
+        [filters, interwikimap, namespaces, speech],
     )
     html_content_type = HTML_CHARSET_TMPL.format(html_encoding)
     try:
@@ -167,6 +191,8 @@ def create_slob(
     workdir=Defaults.workdir,
     min_bin_size=Defaults.min_bin_size,
     no_math=Defaults.no_math,
+    no_math_speech=Defaults.no_math_speech,
+    js_runtime=Defaults.js_runtime,
     observer=Defaults.observer,
     tags: Optional[Mapping[str, str]] = None,
     html_encoding=Defaults.html_encoding,
@@ -194,7 +220,20 @@ def create_slob(
             for (name, value) in tags.items():
                 slb.tag(name, value)
 
-        run(slb, articles, filters, info.interwikimap, info.namespaces, html_encoding)
+        speech = None
+        if not no_math and not no_math_speech:
+            speech, description = math_speech.configure(info.sitelang, js_runtime)
+            p(f"Math speech: {description if speech else 'off, ' + description}\n")
+
+        run(
+            slb,
+            articles,
+            filters,
+            info.interwikimap,
+            info.namespaces,
+            html_encoding,
+            speech,
+        )
 
         include_built_in = {"js", "css", "images"}
 
