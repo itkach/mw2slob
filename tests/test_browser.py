@@ -12,6 +12,7 @@ from formulas import (
     FORMULAS,
     LOADING_FORMULAS,
     STYLES_ARTICLE,
+    TEXUTIL_FORMULAS,
     Formula,
     article,
     assert_styles,
@@ -19,6 +20,7 @@ from formulas import (
     convert_article,
     macro_formulas,
     paragraphs,
+    texutil_param,
 )
 
 sync_api = pytest.importorskip("playwright.sync_api")
@@ -98,7 +100,10 @@ def render(site, chrome, name: str, text: str) -> Page:
 @pytest.fixture(scope="module")
 def page(site, chrome) -> Page:
     return render(
-        site, chrome, "article", article(paragraphs({**FORMULAS, **MACROS, **READER_FORMULAS}))
+        site,
+        chrome,
+        "article",
+        article(paragraphs({**FORMULAS, **MACROS, **READER_FORMULAS, **TEXUTIL_FORMULAS})),
     )
 
 
@@ -110,6 +115,11 @@ def test_formula(page, id):
 
 @pytest.mark.parametrize("id", MACROS)
 def test_macro(page, id):
+    assert_typeset(page.content[id])
+
+
+@pytest.mark.parametrize("id", [texutil_param(id) for id in TEXUTIL_FORMULAS])
+def test_texutil(page, id):
     assert_typeset(page.content[id])
 
 

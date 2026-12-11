@@ -8,6 +8,8 @@ from formulas import (
     FORMULAS,
     LOADING_FORMULAS,
     STYLES_ARTICLE,
+    TEXUTIL_FORMULAS,
+    TEXUTIL_LEFT_FOR_READER,
     Formula,
     assert_styles,
     article,
@@ -16,6 +18,8 @@ from formulas import (
     convert_article,
     macro_formulas,
     paragraphs,
+    texutil_name,
+    texutil_param,
 )
 
 MACROS = macro_formulas()
@@ -23,13 +27,23 @@ MACROS = macro_formulas()
 
 @pytest.fixture(scope="module")
 def rendered(renderer):
-    """The rendered formulas of an article with FORMULAS and MACROS, by id"""
-    return by_id(convert_article(article(paragraphs({**FORMULAS, **MACROS})), renderer.render))
+    """The rendered formulas of an article with FORMULAS, MACROS and
+    TEXUTIL_FORMULAS, by id"""
+    formulas = {**FORMULAS, **MACROS, **TEXUTIL_FORMULAS}
+    return by_id(convert_article(article(paragraphs(formulas)), renderer.render))
 
 
 @pytest.mark.parametrize("id", FORMULAS)
 def test_formula(rendered, id):
     assert_typeset(rendered[id], block=FORMULAS[id].display == "block")
+
+
+@pytest.mark.parametrize("id", [texutil_param(id) for id in TEXUTIL_FORMULAS])
+def test_texutil(rendered, id):
+    if texutil_name(id) in TEXUTIL_LEFT_FOR_READER:
+        assert rendered[id].startswith('<span class="mwe-math-element"')
+    else:
+        assert_typeset(rendered[id])
 
 
 @pytest.mark.parametrize("id", LOADING_FORMULAS)

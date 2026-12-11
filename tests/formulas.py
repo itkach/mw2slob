@@ -3,11 +3,13 @@
 import html
 import json
 import os
+import re
 import subprocess
 from dataclasses import dataclass
 from typing import Optional
 
 import lxml.html
+import pytest
 
 from mw2slob import convert
 from mw2slob.js_host import find_js_runtime
@@ -55,7 +57,9 @@ def article(body: str) -> str:
 
 def paragraphs(formulas: dict) -> str:
     """Each formula, keyed by id, alone in a paragraph with that id."""
-    return "".join(f'<p id="{id}">{formula.html()}</p>' for id, formula in formulas.items())
+    return "".join(
+        f'<p id="{html.escape(id)}">{formula.html()}</p>' for id, formula in formulas.items()
+    )
 
 
 def convert_article(text: str, render=None) -> str:
@@ -139,6 +143,108 @@ LOADING_FORMULAS = {
         "longleftrightarrows",
     )
 }
+
+
+# MediaWiki's table of the TeX it takes: each command, environment and named
+# color, with how MediaWiki renders it. Copied from
+# https://github.com/wikimedia/mediawiki-extensions-Math/blob/master/src/WikiTexVC/texutil.json
+# at effe543 (2026-12-05); a newer one may have commands to add to texvc.mjs.
+with open(os.path.join(HERE, "texutil.json"), encoding="utf-8") as f:
+    TEXUTIL = json.load(f)
+
+# Usages the table doesn't tell
+TEXUTIL_USAGES = {
+    # The line break, as its callback, crLaTeX, has it
+    "\\": r"a \\ b",
+    # The backslash as a delimiter
+    r"\\": r"\left\\ a \right.",
+    r"\limits": r"\sum\limits_a^b",
+    r"\nolimits": r"\sum\nolimits_a^b",
+    r"\above": r"{a \above 1pt b}",
+    r"\abovewithdelims": r"{a \abovewithdelims() 1pt b}",
+    r"\begin{alignedat}": r"\begin{alignedat}{2} a & b \end{alignedat}",
+    r"\genfrac": r"\genfrac(){0pt}{0}{a}{b}",
+    r"\hdashline": r"\begin{array}{c} a \\ \hdashline b \end{array}",
+    r"\lower": r"\lower{2mu}{a}",
+    r"\raise": r"\raise{2mu}{a}",
+    r"\sideset": r"\sideset{_a}{^b}\sum",
+}
+
+# TeX of TEXUTIL that MathJax doesn't take, which none of the 297,283
+# formulas in the whole Simple English and ukwiki dumps uses: commands it
+# doesn't have, and the backslash as a delimiter
+TEXUTIL_UNSUPPORTED = {
+    r"\\",
+    r"\'",
+    r"\bbFont",
+    r"\bond",
+    r"\ca",
+    r"\scr",
+    r"\xLeftrightharpoons",
+    r"\xRightleftharpoons",
+    r"\xleftrightarrow",
+    r"\xrightleftharpoons",
+}
+
+# Commands of TEXUTIL for characters MathJax's fonts lack, which build time
+# leaves for the reader
+TEXUTIL_LEFT_FOR_READER = {r"\circledS"}
+
+
+def texutil_usage(name: str, entry: dict) -> str:
+    """TeX using a command or named color of TEXUTIL as MediaWiki would
+    take it."""
+    if name in TEXUTIL_USAGES:
+        return TEXUTIL_USAGES[name]
+    if "color" in entry:
+        return rf"{{\color{{{name}}} a}}"
+    environment = re.fullmatch(r"\\begin\{(\w+)\}", name)
+    if environment:
+        return rf"\begin{{{environment[1]}}} a & b \\ c & d \end{{{environment[1]}}}"
+    callback = entry.get("callback")
+    if isinstance(callback, list):
+        callback = callback[0]
+    if entry.get("definecolor_function"):
+        return r"\definecolor{c}{rgb}{0,0,1}{\color{c} a}"
+    if entry.get("color_function"):
+        # Blue, as red is what assert_typeset takes for an undefined macro
+        return f"{{{name}{{blue}} a}}"
+    if entry.get("left_function") or entry.get("right_function"):
+        return r"\left( a \right)"
+    if entry.get("hline_function"):
+        return rf"\begin{{array}}{{c}} a \\ {name} b \end{{array}}"
+    if callback == "over":
+        return f"{{a {name}() b}}" if name.endswith("withdelims") else f"{{a {name} b}}"
+    if callback == "makeBig":
+        return f"{name}("
+    if callback == "hskip":
+        return f"a {name}{{2mu}} b"
+    if entry.get("declaration"):
+        return f"{{{name} a}}"
+    # Enough arguments for any other command, which those taking fewer, or
+    # none, typeset as they are
+    return f"{name}{{a}}{{b}}{{c}}{{d}}"
+
+
+# A formula using each command and named color of TEXUTIL, by id
+TEXUTIL_FORMULAS = {
+    f"texutil-{name}": Formula(texutil_usage(name, entry))
+    for name, entry in TEXUTIL.items()
+    if name.startswith("\\") or "color" in entry
+}
+
+
+def texutil_param(id: str):
+    """id of TEXUTIL_FORMULAS as a test parameter, expected to fail for TeX
+    in TEXUTIL_UNSUPPORTED"""
+    if texutil_name(id) in TEXUTIL_UNSUPPORTED:
+        return pytest.param(id, marks=pytest.mark.xfail(strict=True, reason="MathJax doesn't take it"))
+    return id
+
+
+def texutil_name(id: str) -> str:
+    """The command or named color of TEXUTIL an id of TEXUTIL_FORMULAS is for"""
+    return id.removeprefix("texutil-")
 
 
 def assert_typeset(content: str, block: bool = False):

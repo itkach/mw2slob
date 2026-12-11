@@ -256,3 +256,7 @@
     dictionary is made need a JavaScript runtime, as ~mw2slob~ does
     (see [[*Math][Math]]), and those of formulas rendered in the dictionary reader
     need Google Chrome. Without them, those tests are skipped.
+
+    Both typeset every command of MediaWiki's TeX, from a copy of its
+    table, [[./tests/texutil.json][tests/texutil.json]]. When MediaWiki adds commands, a newer
+    copy of [[https://github.com/wikimedia/mediawiki-extensions-Math/blob/master/src/WikiTexVC/texutil.json][texutil.json]] shows which ones MathJax lacks.
