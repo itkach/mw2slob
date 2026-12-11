@@ -98,12 +98,14 @@
     ~mw2slob~ renders formulas to SVG with [[https://www.mathjax.org][MathJax]] when it makes a
     dictionary, which needs a JavaScript runtime: [[https://bun.sh][Bun]], [[https://nodejs.org][Node.js]] or [[https://deno.com][Deno]].
     It uses the first of these it finds on ~PATH~, or the one given
-    with ~--js-runtime~. Without one, or with ~--math-in-browser~,
-    dictionaries include MathJax instead, and formulas are rendered
-    in the dictionary reader, when an article is opened. So are
-    formulas with text in a script MathJax's fonts don't cover, such
-    as Arabic, Thai or Chinese, which only the reader can measure;
-    dictionaries with such formulas include MathJax too.
+    with ~--js-runtime~, and stops if there's none. With
+    ~--math-in-browser~, dictionaries include MathJax instead, and
+    formulas are rendered in the dictionary reader, when an article is
+    opened. So are formulas with text in a script MathJax's fonts
+    don't cover, such as Arabic, Thai or Chinese, which only the
+    reader can measure; dictionaries with such formulas include
+    MathJax too. Dictionaries without formulas rendered in the reader
+    don't include MathJax.
 
 *** Math speech
 

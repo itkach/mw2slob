@@ -5,14 +5,23 @@ from mw2slob.js_host import find_js_runtime
 
 
 @pytest.fixture(scope="session")
-def render_config():
-    """Config for MathJax in the JavaScript runtime mw2slob would use"""
+def math_rendering():
+    """What math_render.configure gives for the JavaScript runtime mw2slob
+    would use"""
     runtime = find_js_runtime()
     if not runtime:
         pytest.skip("no JavaScript runtime (bun, node or deno)")
-    config, reason, _ = math_render.configure(runtime)
+    rendering = math_render.configure(runtime)
+    config, reason, _ = rendering
     if not config:
         pytest.fail(reason)
+    return rendering
+
+
+@pytest.fixture(scope="session")
+def render_config(math_rendering):
+    """Config for MathJax in the JavaScript runtime mw2slob would use"""
+    config, _, _ = math_rendering
     return config
 
 

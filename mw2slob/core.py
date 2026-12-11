@@ -63,8 +63,6 @@ class Defaults:
     workdir = "."
     min_bin_size = 384
     observer = default_observer()
-    no_math = False
-    math_in_browser = False
     no_math_speech = False
     js_runtime = None
     html_encoding = "utf-8"
@@ -219,8 +217,7 @@ def create_slob(
     compression=Defaults.compression,
     workdir=Defaults.workdir,
     min_bin_size=Defaults.min_bin_size,
-    no_math=Defaults.no_math,
-    math_in_browser=Defaults.math_in_browser,
+    math_rendering: Optional[Tuple[math_render.Config, str, str]] = None,
     no_math_speech=Defaults.no_math_speech,
     js_runtime=Defaults.js_runtime,
     observer=Defaults.observer,
@@ -228,6 +225,9 @@ def create_slob(
     html_encoding=Defaults.html_encoding,
     filters: Iterable[str] = (),
 ):
+    """math_rendering is what math_render.configure gives, for formulas
+    rendered at build time, or None, for formulas rendered in the dictionary
+    reader."""
 
     with slob.create(
         outname,
@@ -250,28 +250,21 @@ def create_slob(
             for (name, value) in tags.items():
                 slb.tag(name, value)
 
-        js_runtime_path = js_host.find_js_runtime(js_runtime)
-        if js_runtime and not js_runtime_path:
-            log.warning("JavaScript runtime %s not found", js_runtime)
-
         render = None
-        if not no_math:
-            if math_in_browser:
-                p("Math: rendered in the browser\n")
-            else:
-                render, description, stylesheet = math_render.configure(js_runtime_path)
-                if render:
-                    p(f"Math: rendered at build time, {description}\n")
-                    slb.add(
-                        stylesheet.encode("utf-8"),
-                        convert.MATHJAX_STYLESHEET,
-                        content_type="text/css",
-                    )
-                else:
-                    p(f"Math: rendered in the browser, {description}\n")
+        if math_rendering:
+            render, description, stylesheet = math_rendering
+            p(f"Math: rendered at build time, {description}\n")
+            slb.add(
+                stylesheet.encode("utf-8"),
+                convert.MATHJAX_STYLESHEET,
+                content_type="text/css",
+            )
+        else:
+            p("Math: rendered in the browser\n")
 
+        js_runtime_path = js_host.find_js_runtime(js_runtime)
         speech = None
-        if not no_math and not no_math_speech:
+        if not no_math_speech:
             speech, description = math_speech.configure(info.sitelang, js_runtime_path)
             p(f"Math speech: {description if speech else 'off, ' + description}\n")
 
@@ -293,7 +286,7 @@ def create_slob(
                 f"\nMath: some formulas in {math_in_reader} articles are better "
                 "rendered in the dictionary reader, including MathJax\n"
             )
-        if not no_math and (not render or math_in_reader):
+        if math_in_reader:
             include_built_in.add("MathJax")
 
         content_dir = os.path.dirname(__file__)

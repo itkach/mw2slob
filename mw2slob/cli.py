@@ -9,6 +9,8 @@ import sys
 
 from . import core
 from . import dump
+from . import js_host
+from . import math_render
 from . import scrape
 from . import siteinfo
 
@@ -64,7 +66,33 @@ def get_filters(args):
     return filters
 
 
-def run(outname, info, articles, args):
+MATH_UNAVAILABLE = """\
+Formulas can't be rendered when building the dictionary: {reason}.
+Either
+  - install Bun, Node.js or Deno, making sure it's on PATH,
+  - give the JavaScript runtime to use with --js-runtime, or
+  - have formulas rendered in the dictionary reader with --math-in-browser
+    (MathJax goes into the dictionary only if it has formulas)"""
+
+
+def math_rendering(args):
+    """What math_render.configure gives for rendering formulas at build time,
+    or None with --math-in-browser. Exits if they can't be rendered, rather
+    than have them rendered in the dictionary reader: a message about it
+    would be lost in the build's output."""
+    js_runtime = js_host.find_js_runtime(args.js_runtime)
+    if args.js_runtime and not js_runtime:
+        sys.exit(f"JavaScript runtime {args.js_runtime} not found")
+    if args.math_in_browser:
+        return None
+    rendering = math_render.configure(js_runtime)
+    config, reason, _ = rendering
+    if not config:
+        sys.exit(MATH_UNAVAILABLE.format(reason=reason))
+    return rendering
+
+
+def run(outname, info, articles, args, math):
     tags = get_tags(args, info)
     filters = get_filters(args)
     core.create_slob(
@@ -75,8 +103,7 @@ def run(outname, info, articles, args):
         compression=args.compression,
         workdir=args.workdir,
         min_bin_size=args.bin_size,
-        no_math=args.no_math,
-        math_in_browser=args.math_in_browser,
+        math_rendering=math,
         no_math_speech=args.no_math_speech,
         js_runtime=args.js_runtime,
         html_encoding=args.html_encoding,
@@ -86,6 +113,7 @@ def run(outname, info, articles, args):
 
 
 def cli_dump(args):
+    math = math_rendering(args)
     outname = dump.get_outname(args)
     siteinfo_dict = dump.get_siteinfo(args)
     info = siteinfo.info(siteinfo_dict, args.local_namespaces)
@@ -119,7 +147,7 @@ def cli_dump(args):
         ensure_ext_image_urls=args.ensure_ext_image_urls,
         page_index_path=page_index_path,
     )
-    run(outname, info, itertools.chain(*scrape_articles, dump_articles), args)
+    run(outname, info, itertools.chain(*scrape_articles, dump_articles), args, math)
 
 
 def cli_dump_records_build(args):
@@ -219,6 +247,7 @@ def cli_dump_records_stats(args):
 
 
 def cli_scrape(args):
+    math = math_rendering(args)
     outname = scrape.get_outname(args)
     siteinfo_dict = scrape.get_siteinfo(args)
     info = siteinfo.info(siteinfo_dict, args.local_namespaces)
@@ -234,7 +263,7 @@ def cli_scrape(args):
         remove_embedded_bg=args.remove_embedded_bg,
         ensure_ext_image_urls=args.ensure_ext_image_urls,
     )
-    run(outname, info, articles, args)
+    run(outname, info, articles, args, math)
 
 
 def default_filter_dir():
@@ -258,6 +287,9 @@ def arg_parser():
     parser_siteinfo.add_argument("--api-path", default="/w/api.php")
     parser_siteinfo.set_defaults(func=cli_siteinfo)
 
+    # The commands building dictionaries take options only in full: an option
+    # that's gone, such as --no-math, would otherwise be taken for one it's a
+    # prefix of, such as --no-math-speech
     base_parser = argparse.ArgumentParser(add_help=False)
 
     base_parser.add_argument(
@@ -415,22 +447,12 @@ def arg_parser():
     )
 
     base_parser.add_argument(
-        "--no-math",
-        action="store_true",
-        help=(
-            "Do not include MathJax resources into dictionary "
-            "(articles do not use math markup)"
-        ),
-    )
-
-    base_parser.add_argument(
         "--math-in-browser",
         action="store_true",
         help=(
             "Include MathJax in the dictionary to render formulas in the "
-            "dictionary reader, instead of rendering them when building it. "
-            "Formulas are rendered in the reader anyway if no JavaScript "
-            "runtime is found"
+            "dictionary reader, instead of rendering them when building it, "
+            "which needs a JavaScript runtime"
         ),
     )
 
@@ -454,7 +476,10 @@ def arg_parser():
     )
 
     parser_dump = subparsers.add_parser(
-        "dump", parents=[base_parser], help="Convert HTML dump"
+        "dump",
+        parents=[base_parser],
+        help="Convert HTML dump",
+        allow_abbrev=False,
     )
 
     parser_dump.add_argument(
@@ -582,7 +607,10 @@ def arg_parser():
     parser_dump_records_stats.set_defaults(func=cli_dump_records_stats)
 
     parser_scrape = subparsers.add_parser(
-        "scrape", parents=[base_parser], help="Convert from mwscrape CouchDB"
+        "scrape",
+        parents=[base_parser],
+        help="Convert from mwscrape CouchDB",
+        allow_abbrev=False,
     )
 
     parser_scrape.add_argument(
