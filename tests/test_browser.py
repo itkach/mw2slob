@@ -1,0 +1,130 @@
+"""Formulas rendered in the dictionary reader, with MediaWiki.js in Chrome."""
+
+import functools
+import http.server
+import os
+import threading
+from dataclasses import dataclass
+
+import pytest
+
+from formulas import (
+    FORMULAS,
+    LOADING_FORMULAS,
+    Formula,
+    article,
+    assert_typeset,
+    convert_article,
+    macro_formulas,
+    paragraphs,
+)
+
+sync_api = pytest.importorskip("playwright.sync_api")
+
+PACKAGE = os.path.abspath(os.path.join(os.path.dirname(__file__), os.pardir, "mw2slob"))
+MACROS = macro_formulas()
+# Text MathJax's fonts don't cover, which build time leaves for the reader
+READER_FORMULAS = {"chinese": Formula(r"\text{中文}")}
+
+
+class QuietHandler(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, format, *args):
+        pass
+
+
+@pytest.fixture(scope="module")
+def site(tmp_path_factory):
+    """A server for a directory with the stylesheets and MathJax where a
+    dictionary has them, in ~/"""
+    root = tmp_path_factory.mktemp("site")
+    (root / "~").mkdir()
+    for name in ("css", "MathJax"):
+        (root / "~" / name).symlink_to(os.path.join(PACKAGE, name))
+    (root / "favicon.ico").touch()
+    server = http.server.ThreadingHTTPServer(
+        ("127.0.0.1", 0), functools.partial(QuietHandler, directory=root)
+    )
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield root, f"http://127.0.0.1:{server.server_port}/"
+    server.shutdown()
+
+
+@pytest.fixture(scope="module")
+def chrome():
+    with sync_api.sync_playwright() as playwright:
+        try:
+            browser = playwright.chromium.launch(channel="chrome")
+        except sync_api.Error as ex:
+            pytest.skip(f"Chrome unavailable: {ex}")
+        yield browser
+        browser.close()
+
+
+# Not shown in full in test failures
+@dataclass(repr=False)
+class Page:
+    """An article MediaWiki.js rendered: the content of each paragraph, by
+    id, and the messages logged"""
+
+    content: dict
+    messages: list
+
+
+def render(site, chrome, name: str, formulas: dict) -> Page:
+    """An article name with formulas, each alone in a paragraph, rendered by
+    MediaWiki.js"""
+    root, url = site
+    (root / f"{name}.html").write_text(
+        convert_article(article(paragraphs(formulas))), encoding="utf-8"
+    )
+    page = chrome.new_page()
+    messages = []
+    page.on("console", lambda message: messages.append(message))
+    page.on("pageerror", lambda error: messages.append(error))
+    page.goto(f"{url}{name}.html")
+    try:
+        page.wait_for_function(
+            "!document.querySelector('span.mwe-math-element[data-tex]')", timeout=10_000
+        )
+    except sync_api.TimeoutError:
+        pass  # The formulas left fail their tests
+    content = page.evaluate(
+        "Object.fromEntries([...document.querySelectorAll('p[id]')].map((p) => [p.id, p.innerHTML]))"
+    )
+    page.close()
+    return Page(content, messages)
+
+
+@pytest.fixture(scope="module")
+def page(site, chrome) -> Page:
+    return render(site, chrome, "article", {**FORMULAS, **MACROS, **READER_FORMULAS})
+
+
+@pytest.mark.parametrize("id", {**FORMULAS, **READER_FORMULAS})
+def test_formula(page, id):
+    formula = {**FORMULAS, **READER_FORMULAS}[id]
+    assert_typeset(page.content[id], block=formula.display == "block")
+
+
+@pytest.mark.parametrize("id", MACROS)
+def test_macro(page, id):
+    assert_typeset(page.content[id])
+
+
+@pytest.mark.parametrize("id", LOADING_FORMULAS)
+def test_loading_formula(site, chrome, id):
+    page = render(site, chrome, id, {id: LOADING_FORMULAS[id]})
+    assert_typeset(page.content[id])
+    assert_nothing_logged(page)
+
+
+def test_nothing_logged(page):
+    assert_nothing_logged(page)
+
+
+def assert_nothing_logged(page: Page):
+    assert [
+        str(message)
+        for message in page.messages
+        if not isinstance(message, sync_api.ConsoleMessage) or message.type in ("error", "warning")
+    ] == []

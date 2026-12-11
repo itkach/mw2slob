@@ -239,3 +239,14 @@
    #+END_SRC
 
    See ~mw2slob scrape --help~ for complete list of options
+
+** Tests
+
+    #+BEGIN_SRC sh
+    uv run pytest
+    #+END_SRC
+    ~uv sync~ installs pytest and [[https://playwright.dev/python/][Playwright]] (the ~dev~ dependency
+    group) along with ~mw2slob~. The tests of formulas rendered when a
+    dictionary is made need a JavaScript runtime, as ~mw2slob~ does
+    (see [[*Math][Math]]), and those of formulas rendered in the dictionary reader
+    need Google Chrome. Without them, those tests are skipped.

@@ -33,6 +33,11 @@ speech = [
     or (sys_platform == "win32" and (platform_machine == "AMD64" or platform_machine == "ARM64"))""",
 ]
 
+[dependency-groups]
+# The browser tests run in the installed Chrome, which Playwright needs no
+# browser download for
+dev = ["pytest", "playwright"]
+
 [project.urls]
 Homepage = "http://github.com/itkach/mw2slob"
 
@@ -55,3 +60,6 @@ mw2slob = ["css/**/*", "js/**/*", "images/**/*", "filters/**/*", "MathJax/**/*",
 # git+..., pip install git+...) fetch enough history for this to work
 # without extra configuration.
 [tool.setuptools_scm]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
