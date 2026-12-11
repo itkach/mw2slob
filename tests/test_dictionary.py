@@ -60,6 +60,7 @@ def test_no_formulas(tmp_path):
 def test_formulas_in_reader(tmp_path):
     content = build(tmp_path / "test.slob", {"Math": f"<p>{Formula('a+b').html()}</p>"})
     assert has_mathjax(content)
+    assert "~/MathJax/LICENSE.txt" in content
     assert b'data-tex="a+b"' in content["Math"]
 
 

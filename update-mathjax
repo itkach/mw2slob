@@ -53,6 +53,15 @@ fi
 cp "$MJX_DIR/tex-svg.js" "$DEST/"
 echo "  Copied tex-svg.js"
 
+# MathJax's license, which the font packages share, goes along with it into
+# dictionaries; slob.add_dir adds files by their extension
+if [ ! -f "$MJX_DIR/LICENSE" ]; then
+  echo "ERROR: $MJX_DIR/LICENSE not found" >&2
+  exit 1
+fi
+cp "$MJX_DIR/LICENSE" "$DEST/LICENSE.txt"
+echo "  Copied LICENSE as LICENSE.txt"
+
 # Copy the handful of TeX extensions that aren't compiled into
 # tex-svg.js itself so the "autoload" package can fetch them on demand
 # from a same-origin/relative path, offline. enclose is what cancel is
