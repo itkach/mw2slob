@@ -1,0 +1,40 @@
+#!/usr/bin/env sh
+# update-sre - Install Speech Rule Engine for mw2slob's formula speech
+#
+# Installs the latest Speech Rule Engine 4, its stable line, and copies its
+# bundle, speech rules and license to mw2slob/speech/sre/. mw2slob uses it
+# for languages MathCAT has no speech rules for.
+#
+# Usage: ./update-sre
+
+set -e
+
+PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
+DEST="$PROJECT_DIR/mw2slob/speech/sre"
+PKG="speech-rule-engine"
+
+# Install into a temporary directory, removed on exit, so the project has
+# no npm files of its own
+NPM_DIR="$(mktemp -d "${TMPDIR:-/tmp}/update-sre.XXXXXX")"
+trap 'rm -rf "$NPM_DIR"' EXIT
+trap 'exit 1' INT TERM
+npm install --prefix "$NPM_DIR" --no-audit --no-fund "$PKG@4" 2>&1 | tail -3
+
+SRE_DIR="$NPM_DIR/node_modules/$PKG"
+for file in lib/sre.js lib/mathmaps LICENSE; do
+  if [ ! -e "$SRE_DIR/$file" ]; then
+    echo "ERROR: $SRE_DIR/$file not found" >&2
+    exit 1
+  fi
+done
+
+# sre.js has its dependencies bundled, and loads the speech rules from
+# mathmaps/ next to it. The directory is replaced rather than merged so
+# files dropped by a new version don't linger.
+rm -rf "$DEST"
+mkdir -p "$DEST"
+cp "$SRE_DIR/lib/sre.js" "$SRE_DIR/LICENSE" "$DEST/"
+cp -R "$SRE_DIR/lib/mathmaps" "$DEST/"
+
+echo ""
+echo "$PKG $(node -p 'require(process.argv[1]).version' "$SRE_DIR/package.json") installed into $DEST"

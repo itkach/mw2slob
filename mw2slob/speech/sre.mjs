@@ -1,0 +1,65 @@
+// Runs Speech Rule Engine (sre/sre.js) for mw2slob/math_speech.py in Bun,
+// Node or Deno, for languages MathCAT has no speech rules for.
+//
+// Usage: <runtime> sre.mjs
+//
+// Reads one JSON request per line from stdin, {"call": <call>, "text":
+// <its input, omitted for calls that take none>}, and writes one JSON
+// response per line to stdout, {"status": 0, "text": <result>}, or
+// {"status": 1, "text": <error message>}, as speech/mathcat.mjs does for
+// MathCAT's exports. Calls:
+//   version - Speech Rule Engine's version.
+//   languages - the languages it has speech rules for, space separated.
+//     These include the braille codes euro and nemeth, which no site
+//     language matches.
+//   set_language - sets the language for speak, one of languages.
+//   speak - the speech for the MathML text.
+import { createRequire } from 'node:module';
+import process from 'node:process';
+import readline from 'node:readline';
+
+// Responses are the only output. Speech Rule Engine's own messages are
+// dropped: they're about formulas it fails on, one or more for each, which
+// would swamp the build's output, and the response shows the failure, as an
+// error or as no speech.
+console.log = console.info = console.warn = console.error = () => {};
+
+const sre = createRequire(import.meta.url)('./sre/sre.js');
+
+async function setLanguage(locale) {
+  // ClearSpeak, as MathCAT speaks by default, where Speech Rule Engine has
+  // it for the language, MathSpeak otherwise
+  await sre.setupEngine({ locale, domain: 'clearspeak', modality: 'speech' });
+  await sre.engineReady();
+  // Speech Rule Engine falls back to English for a language it doesn't have
+  if (sre.engineSetup().locale !== locale) {
+    throw new Error(`no speech rules for ${locale}`);
+  }
+  return '';
+}
+
+async function call(name, text) {
+  switch (name) {
+    case 'version':
+      return sre.version;
+    case 'languages':
+      return [...sre.variables.LOCALES.keys()].join(' ');
+    case 'set_language':
+      return setLanguage(text);
+    case 'speak':
+      return sre.toSpeech(text);
+    default:
+      throw new Error(`unknown call ${name}`);
+  }
+}
+
+for await (const line of readline.createInterface({ input: process.stdin })) {
+  let response;
+  try {
+    const request = JSON.parse(line);
+    response = { status: 0, text: await call(request.call, request.text) };
+  } catch (err) {
+    response = { status: 1, text: String(err && err.message || err) };
+  }
+  process.stdout.write(JSON.stringify(response) + '\n');
+}

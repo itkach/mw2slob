@@ -19,13 +19,15 @@ HERE = os.path.dirname(__file__)
 class Formula:
     """A formula's <math> or <chem> as MediaWiki has it: extsrc, its source;
     normalized, the TeX MediaWiki normalized it to; display, its display
-    attribute; block_class, whether its element has mwe-math-element-block."""
+    attribute; block_class, whether its element has mwe-math-element-block;
+    mathml, the MathML MediaWiki gives for it, without the <math> element."""
 
     extsrc: str
     name: str = "math"
     display: Optional[str] = None
     normalized: Optional[str] = None
     block_class: bool = False
+    mathml: str = "<mrow></mrow>"
 
     def html(self) -> str:
         data_mw = {"name": self.name, "body": {"extsrc": self.extsrc}}
@@ -38,7 +40,7 @@ class Formula:
             f' typeof="mw:Extension/math" data-mw="{html.escape(json.dumps(data_mw))}">'
             f'<span class="mwe-math-mathml-{"display" if block else "inline"} mwe-math-mathml-a11y"'
             ' style="display: none;"><math xmlns="http://www.w3.org/1998/Math/MathML"'
-            f' alttext="{html.escape(alttext)}"><semantics><mrow></mrow>'
+            f' alttext="{html.escape(alttext)}"><semantics>{self.mathml}'
             f'<annotation encoding="application/x-tex">{html.escape(alttext)}</annotation>'
             "</semantics></math></span>"
             f'<img src="https://wikimedia.org/api/rest_v1/media/math/render/svg/0"'

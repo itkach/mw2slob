@@ -122,6 +122,10 @@
     or a JavaScript runtime, as for rendering formulas. Without either,
     dictionaries are made without math speech.
 
+    For languages MathCAT has no speech rules for, such as Italian,
+    Catalan or Korean, the descriptions are made by [[https://github.com/Speech-Rule-Engine/speech-rule-engine][Speech Rule Engine]],
+    which needs a JavaScript runtime.
+
 
 ** Usage
 

@@ -7,17 +7,19 @@ import slob
 from formulas import Formula, article
 from mw2slob import convert, core, siteinfo
 
-INFO = siteinfo.info(
-    {
-        "general": {"sitename": "Test", "lang": "en"},
-        "rightsinfo": {"text": "License", "url": "https://example.org/license"},
-    }
-)
+
+def info(lang: str):
+    return siteinfo.info(
+        {
+            "general": {"sitename": "Test", "lang": lang},
+            "rightsinfo": {"text": "License", "url": "https://example.org/license"},
+        }
+    )
 
 
-def build(path, bodies: dict, math_rendering=None) -> dict:
-    """The content of a dictionary at path with an article of each body, by
-    key"""
+def build(path, bodies: dict, math_rendering=None, lang="en", math_speech=False) -> dict:
+    """The content of a dictionary at path, for a site in lang, with an
+    article of each body, by key"""
     articles = [
         convert.ConvertParams(
             title=title,
@@ -35,13 +37,13 @@ def build(path, bodies: dict, math_rendering=None) -> dict:
     ]
     core.create_slob(
         str(path),
-        INFO,
+        info(lang),
         articles,
         workdir=str(path.parent),
         # Faster than lzma2, with MathJax's files
         compression="zlib",
         math_rendering=math_rendering,
-        no_math_speech=True,
+        no_math_speech=not math_speech,
     )
     with slob.open(str(path)) as s:
         return {blob.key: blob.content for blob in s}
@@ -73,3 +75,12 @@ def test_formulas_left_for_reader(tmp_path, math_rendering):
     chinese = Formula(r"\text{中文}")
     content = build(tmp_path / "test.slob", {"Math": f"<p>{chinese.html()}</p>"}, math_rendering)
     assert has_mathjax(content)
+
+
+def test_math_speech(tmp_path, js_runtime):
+    """In a language only Speech Rule Engine has speech rules for"""
+    fraction = Formula(r"\frac{a}{b}", mathml="<mfrac><mi>a</mi><mi>b</mi></mfrac>")
+    content = build(
+        tmp_path / "test.slob", {"Math": f"<p>{fraction.html()}</p>"}, lang="it", math_speech=True
+    )
+    assert b'aria-label="a fratto b"' in content["Math"]
