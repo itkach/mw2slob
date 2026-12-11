@@ -9,7 +9,8 @@
  * register a MathJax input jax extension.
  *
  * See https://www.mediawiki.org/wiki/Extension:Math/Texvc for the
- * symbols this mirrors.
+ * symbols this mirrors, and, for how MediaWiki renders each,
+ * https://github.com/wikimedia/mediawiki-extensions-Math/blob/master/src/WikiTexVC/texutil.json
  */
 
 export const TEXVC_MACROS = {
@@ -30,7 +31,12 @@ export const TEXVC_MACROS = {
   thetasym: '\\vartheta',
   koppa: '\\unicode{x3DF}',
   stigma: '\\unicode{x3DB}',
+  varstigma: '\\unicode{x3DB}',
   coppa: '\\unicode{x3D9}',
+  varcoppa: '\\unicode{x3D9}',
+  Digamma: '\\unicode{x3DC}',
+  sampi: '\\unicode{x3E1}',
+  Sampi: '\\unicode{x3E0}',
 
   // Uppercase Greek letters that look like Latin letters, and so have
   // no standard LaTeX control sequence of their own
@@ -53,7 +59,7 @@ export const TEXVC_MACROS = {
 
   // Other ord symbols
   sect: '\\S',
-  P: '\\P',
+  P: '\\unicode{xB6}',
   AA: '\\unicode{xC5}',
   alef: '\\aleph',
   alefsym: '\\aleph',
@@ -70,6 +76,12 @@ export const TEXVC_MACROS = {
   hearts: '\\heartsuit',
   spades: '\\spadesuit',
   textvisiblespace: '\\unicode{x2423}',
+  Dagger: '\\ddagger',
+  euro: '\\unicode{x20AC}',
+  geneuro: '\\unicode{x20AC}',
+  geneuronarrow: '\\unicode{x20AC}',
+  geneurowide: '\\unicode{x20AC}',
+  officialeuro: '\\unicode{x20AC}',
 
   // Binary operators/relations
   and: '\\land',
@@ -77,6 +89,8 @@ export const TEXVC_MACROS = {
   bull: '\\bullet',
   plusmn: '\\pm',
   sdot: '\\cdot',
+  divsymbol: '\\div',
+  sub: '\\subset',
   supe: '\\supseteq',
   sube: '\\subseteq',
   isin: '\\in',
@@ -105,15 +119,29 @@ export const TEXVC_MACROS = {
   rang: '\\rangle',
   lang: '\\langle',
 
-  // Big operators (surface/volume integrals)
-  oiint: '\\unicode{x222F}',
-  oiiint: '\\unicode{x2230}',
+  // Big operators: integrals with circles and bars. \char, unlike
+  // \unicode, makes them operators, sized as \int is.
+  ointctrclockwise: '\\char"2233',
+  varointclockwise: '\\char"2232',
+  intbar: '\\char"2A0D',
+  intBar: '\\char"2A0E',
+
+  // mhchem's arrows, which MediaWiki takes outside \ce too
+  longrightleftharpoons: '\\mhchemlongrightleftharpoons',
+  longRightleftharpoons: '\\mhchemlongRightleftharpoons',
+  longLeftrightharpoons: '\\mhchemlongLeftrightharpoons',
+  longleftrightarrows: '\\mhchemlongleftrightarrows',
 
   // Macros
   sgn: '\\operatorname{sgn}',
   arccot: '\\operatorname{arccot}',
   arcsec: '\\operatorname{arcsec}',
   arccsc: '\\operatorname{arccsc}',
+  sen: '\\operatorname{sen}',
+  emph: ['\\mathit{#1}', 1],
+  overarc: ['\\overparen{#1}', 1],
+  // The expression without its annotation, which MathJax has no use for
+  intent: ['#1', 2],
   bold: ['\\mathbf{#1}', 1],
   // \href and \style are disabled (rendered inert) rather than
   // interpreted, same as upstream texvc does
@@ -122,4 +150,14 @@ export const TEXVC_MACROS = {
   pagecolor: ['', 1],
   vline: '\\smash{\\large\\lvert}',
   image: '\\Im',
+};
+
+// The tex.autoload option: the macros that load mhchem, which define the
+// arrows above, besides \ce and \pu, which load it by default
+export const TEXVC_AUTOLOAD = {
+  mhchem: [
+    'ce', 'pu',
+    'mhchemlongrightleftharpoons', 'mhchemlongRightleftharpoons',
+    'mhchemlongLeftrightharpoons', 'mhchemlongleftrightarrows',
+  ],
 };

@@ -479,6 +479,16 @@ def wrap_rtl(text):
     return f'<div dir="rtl" class="rtl">{text}</div>'
 
 
+def keep_normalized_tex(doc):
+    """Keeps the TeX of each formula as MediaWiki normalized it (its MathML's
+    alttext) as data-tex-normalized, which wiki2jax.mjs falls back to when
+    MathJax can't make sense of the formula's TeX source (data-tex)."""
+    for item in SEL_MW_MATH_ELEMENT(doc):
+        mathml = SEL_MATHML(item)
+        if mathml and mathml[0].get("alttext"):
+            item.set("data-tex-normalized", mathml[0].get("alttext"))
+
+
 def add_math_speech(doc, speak: Callable[[str], Optional[str]]):
     """Gives each formula a spoken description, made by speak from the
     formula's MathML, as the aria-label of the element MathJax renders the
@@ -527,6 +537,7 @@ def render_math(
             "tex": tex,
             "block": "mwe-math-element-block" in (item.get("class") or "").split(),
             "alone": is_alone(item),
+            "normalized": item.get("data-tex-normalized"),
             "label": item.get("aria-label") if item.get("role") == "math" else None,
         }
         for item, tex in items
@@ -568,6 +579,7 @@ def convert(
     doc = fromstring(text)
 
     # Before CLEANER, which removes the MathML
+    keep_normalized_tex(doc)
     if speak:
         add_math_speech(doc, speak)
 
@@ -665,11 +677,17 @@ def convert(
         data_mw = item.attrib.get("data-mw")
         if data_mw:
             try:
-                extsrc = json.loads(data_mw).get("body", {}).get("extsrc")
+                mw = json.loads(data_mw)
             except json.JSONDecodeError:
-                extsrc = None
+                continue
+            extsrc = mw.get("body", {}).get("extsrc")
             if extsrc:
-                item.set("data-tex", extsrc)
+                # <chem> holds the formula alone, which MediaWiki typesets as \ce{...}
+                item.set("data-tex", rf"\ce{{{extsrc}}}" if mw.get("name") == "chem" else extsrc)
+            # Some pages mark a block formula only with the display attribute,
+            # without this class
+            if mw.get("attrs", {}).get("display") == "block":
+                item.classes.add("mwe-math-element-block")
 
     for item in SEL_WITH_DATA_MW_ATTR(doc):
         item.attrib.pop("data-mw")

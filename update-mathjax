@@ -55,9 +55,10 @@ echo "  Copied tex-svg.js"
 
 # Copy the handful of TeX extensions that aren't compiled into
 # tex-svg.js itself so the "autoload" package can fetch them on demand
-# from a same-origin/relative path, offline.
+# from a same-origin/relative path, offline. enclose is what cancel is
+# built on.
 mkdir -p "$DEST/input/tex/extensions"
-for ext in boldsymbol mhchem color cancel unicode; do
+for ext in boldsymbol mhchem color cancel enclose unicode; do
   if [ ! -f "$MJX_DIR/input/tex/extensions/$ext.js" ]; then
     echo "ERROR: $MJX_DIR/input/tex/extensions/$ext.js not found" >&2
     exit 1

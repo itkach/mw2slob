@@ -8,7 +8,8 @@
  *   </span>
  * where data-tex holds the raw TeX source (set by mw2slob/convert.py from
  * the extension's data-mw.body.extsrc, since the original data-mw
- * attribute itself is stripped elsewhere in the conversion pipeline).
+ * attribute itself is stripped elsewhere in the conversion pipeline), and
+ * data-tex-normalized the TeX as MediaWiki normalized it (see typeset).
  * The fallback <img> points at the Wikimedia REST API and is useless
  * offline, so convert.py already strips its src/srcset.
  *
@@ -52,6 +53,35 @@ export function typesetting(tex, { block, alone }) {
   return { tex: alone ? `{\\displaystyle ${tex}}` : tex, display: false };
 }
 
+// MediaWiki's normalized TeX, {\displaystyle ...}, without the style, which
+// typesetting chooses. The braces stay: MediaWiki takes TeX whose braces
+// balance only inside them, as {P}}_{{i,j}.
+function unstyled(normalized) {
+  return normalized.replace(/^\{\\(?:display|text)style /, '{');
+}
+
+function hasError(adaptor, node) {
+  return adaptor.kind(node) !== '#text'
+    && (adaptor.hasAttribute(node, 'data-mjx-error')
+      || adaptor.childNodes(node).some((child) => hasError(adaptor, child)));
+}
+
+// Typesets a formula, laid out as typesetting lays it out. TeX MathJax can't
+// make sense of, as with arguments MediaWiki takes without braces
+// (\frac\mathit{a}\mathit{b}), is typeset from normalized, the TeX as
+// MediaWiki normalized it, if there is one and MathJax can.
+export async function typeset(tex, normalized, layout) {
+  const t = typesetting(tex, layout);
+  const node = await MathJax.tex2svgPromise(t.tex, { display: t.display });
+  const adaptor = MathJax.startup.adaptor;
+  if (!normalized || !hasError(adaptor, node)) {
+    return node;
+  }
+  const n = typesetting(unstyled(normalized), layout);
+  const retry = await MathJax.tex2svgPromise(n.tex, { display: n.display });
+  return hasError(adaptor, retry) ? node : retry;
+}
+
 function isBlock(node) {
   return node.classList.contains('mwe-math-element-block');
 }
@@ -75,21 +105,20 @@ function isAlone(node) {
   return true;
 }
 
-async function renderOne(node, tex) {
-  let typeset;
+async function renderOne(node, tex, normalized) {
+  let rendered;
   try {
-    const t = typesetting(tex, { block: isBlock(node), alone: isAlone(node) });
-    typeset = await MathJax.tex2svgPromise(t.tex, { display: t.display });
+    rendered = await typeset(tex, normalized, { block: isBlock(node), alone: isAlone(node) });
   } catch (err) {
     console.error('[wiki2jax] failed to render "%s": %s', tex, err.message);
     return;
   }
   for (const name of ['role', 'aria-label']) {
     if (node.hasAttribute(name)) {
-      typeset.setAttribute(name, node.getAttribute(name));
+      rendered.setAttribute(name, node.getAttribute(name));
     }
   }
-  node.replaceWith(typeset);
+  node.replaceWith(rendered);
 }
 
 export async function renderMath(root) {
@@ -99,11 +128,11 @@ export async function renderMath(root) {
   const jobs = [];
 
   for (const node of root.querySelectorAll(MATH_SELECTOR)) {
-    jobs.push(renderOne(node, node.getAttribute('data-tex')));
+    jobs.push(renderOne(node, node.getAttribute('data-tex'), node.getAttribute('data-tex-normalized')));
   }
 
   for (const node of root.querySelectorAll(LEGACY_MATH_SELECTOR)) {
-    jobs.push(renderOne(node, node.getAttribute('alt')));
+    jobs.push(renderOne(node, node.getAttribute('alt'), null));
   }
 
   await Promise.all(jobs);

@@ -9,7 +9,7 @@
  * then renders every MediaWiki math element found in the document.
  */
 
-import { TEXVC_MACROS } from './texvc.mjs';
+import { TEXVC_AUTOLOAD, TEXVC_MACROS } from './texvc.mjs';
 import { renderMath } from './wiki2jax.mjs';
 
 // Absolute URL of this MathJax directory. Must be absolute (not e.g.
@@ -32,16 +32,21 @@ const MATHJAX_BASE = new URL('.', import.meta.url).href;
 // MathJax.startup.promise itself, which was silently killing math
 // rendering entirely, not just the menu.
 //
-// The one thing MathJax's document-level code reads directly off the
-// menu object (synchronously, in the document mixin's own constructor,
-// not the real Menu's) is `.settings`, to compute enableEnrichment/
-// enableSpeech/enableBraille/enableComplexity - so a stub providing
-// just that, with everything off, is enough to fully neutralize the
-// real Menu's behavior while keeping speech/enrichment disabled too.
+// MathJax's document-level code reads `.settings` directly off the menu
+// object (synchronously, in the document mixin's own constructor, not
+// the real Menu's), to compute enableEnrichment/enableSpeech/
+// enableBraille/enableComplexity, and the TeX require package, when it
+// loads an extension with fonts of its own (mhchem), calls
+// addRequiredExtensions with them, for the menu to load for whichever
+// renderer it switches to. A stub providing those, with everything off
+// and no renderer to switch to, is enough to fully neutralize the real
+// Menu's behavior while keeping speech/enrichment disabled too.
 class NoMenu {
   constructor() {
     this.settings = { enrich: false, speech: false, braille: false, collapsible: false };
   }
+
+  addRequiredExtensions() {}
 }
 
 globalThis.MathJax = {
@@ -59,13 +64,14 @@ globalThis.MathJax = {
   },
   tex: {
     // tex-svg.js activates base/ams/newcommand/textmacros/noundefined/
-    // require/autoload/configmacros by default. color, cancel, unicode,
-    // boldsymbol and mhchem are not compiled into the bundle, but are
-    // shipped alongside as separate files (see input/tex/extensions/)
-    // and picked up on demand by the default "autoload" package when
-    // their macros are first used - no network access needed, since
-    // the fetch is same-origin/relative.
+    // require/autoload/configmacros by default. color, cancel, enclose
+    // (which cancel loads), unicode, boldsymbol and mhchem are not compiled
+    // into the bundle, but are shipped alongside as separate files (see
+    // input/tex/extensions/) and picked up on demand by the "autoload"
+    // package when their macros are first used - no network access needed,
+    // since the fetch is same-origin/relative.
     macros: TEXVC_MACROS,
+    autoload: TEXVC_AUTOLOAD,
   },
   svg: {
     fontCache: 'local',

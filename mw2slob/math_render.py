@@ -55,10 +55,10 @@ class Renderer:
         return response["result"]
 
     def render(self, formulas: List[dict]) -> List[Optional[str]]:
-        """The HTML of each formula, {"tex", "block", "alone", "label"} (see
-        render/mathjax.mjs), or None for one that's better rendered in the
-        dictionary reader: one that couldn't be rendered, or with text whose
-        width could only be guessed."""
+        """The HTML of each formula, {"tex", "normalized", "block", "alone",
+        "label"} (see render/mathjax.mjs), or None for one that's better
+        rendered in the dictionary reader: one that couldn't be rendered, or
+        with text whose width could only be guessed."""
         try:
             results = self.request({"call": "render", "formulas": formulas})
         except Exception:

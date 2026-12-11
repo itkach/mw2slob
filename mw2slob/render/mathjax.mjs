@@ -10,13 +10,15 @@
 // "result": <error message>}. Requests:
 //   {"call": "version"} - MathJax's version.
 //   {"call": "stylesheet"} - the CSS the rendered formulas need.
-//   {"call": "render", "formulas": [{"tex", "block", "alone", "label"}, ...]}
-//     - for each formula (block and alone as typesetting in wiki2jax.mjs takes
-//     them), {"html": <mjx-container element>, "estimated": <whether it has
-//     text drawn with the page's font, whose width MathJax can only guess
-//     here>}, its spoken description, if it has a label, as the container's
-//     aria-label, or {"error": <message>}. TeX MathJax can't make sense of is
-//     rendered as the error MathJax shows for it, as in the browser.
+//   {"call": "render", "formulas": [{"tex", "normalized", "block", "alone",
+//     "label"}, ...]}
+//     - for each formula (tex, normalized and the layout as typeset in
+//     wiki2jax.mjs takes them), {"html": <mjx-container element>,
+//     "estimated": <whether it has text drawn with the page's font, whose
+//     width MathJax can only guess here>}, its spoken description, if it has
+//     a label, as the container's aria-label, or {"error": <message>}. TeX
+//     MathJax can't make sense of is rendered as the error MathJax shows for
+//     it, as in the browser.
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -29,8 +31,8 @@ console.log = console.info = console.error;
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MATHJAX = path.join(HERE, '..', 'MathJax');
-const { TEXVC_MACROS } = await import(new URL('../MathJax/texvc.mjs', import.meta.url));
-const { typesetting } = await import(new URL('../MathJax/wiki2jax.mjs', import.meta.url));
+const { TEXVC_MACROS, TEXVC_AUTOLOAD } = await import(new URL('../MathJax/texvc.mjs', import.meta.url));
+const { typeset } = await import(new URL('../MathJax/wiki2jax.mjs', import.meta.url));
 
 // MathJax loads its components, font chunks and TeX extensions with this, as
 // CommonJS scripts.
@@ -45,7 +47,7 @@ globalThis.MathJax = {
     // speech rule engine, not shipped with mw2slob
     require: (file) => requireScript(file),
   },
-  tex: { macros: TEXVC_MACROS },
+  tex: { macros: TEXVC_MACROS, autoload: TEXVC_AUTOLOAD },
   svg: { fontCache: 'local' },
   startup: { typeset: false },
   options: { enableSpeech: false, enableBraille: false, enableEnrichment: false },
@@ -90,10 +92,9 @@ function hasEstimatedText(node) {
   return adaptor.childNodes(node).some(hasEstimatedText);
 }
 
-async function render({ tex, block, alone, label }) {
+async function render({ tex, normalized, block, alone, label }) {
   try {
-    const t = typesetting(tex, { block, alone });
-    const node = await MathJax.tex2svgPromise(t.tex, { display: t.display });
+    const node = await typeset(tex, normalized, { block, alone });
     prune(node);
     if (label) {
       adaptor.setAttribute(node, 'role', 'math');
