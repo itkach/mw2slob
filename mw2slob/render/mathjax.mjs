@@ -11,7 +11,7 @@
 //   {"call": "version"} - MathJax's version.
 //   {"call": "stylesheet"} - the CSS the rendered formulas need.
 //   {"call": "render", "formulas": [{"tex", "normalized", "block", "alone",
-//     "label"}, ...]}
+//     "inline", "label"}, ...]}
 //     - for each formula (tex, normalized and the layout as typeset in
 //     wiki2jax.mjs takes them), {"html": <mjx-container element>,
 //     "estimated": <whether it has text drawn with the page's font, whose
@@ -92,9 +92,9 @@ function hasEstimatedText(node) {
   return adaptor.childNodes(node).some(hasEstimatedText);
 }
 
-async function render({ tex, normalized, block, alone, label }) {
+async function render({ tex, normalized, block, alone, inline, label }) {
   try {
-    const node = await typeset(tex, normalized, { block, alone });
+    const node = await typeset(tex, normalized, { block, alone, inline });
     prune(node);
     if (label) {
       adaptor.setAttribute(node, 'role', 'math');

@@ -537,6 +537,7 @@ def render_math(
             "tex": tex,
             "block": "mwe-math-element-block" in (item.get("class") or "").split(),
             "alone": is_alone(item),
+            "inline": item.get("data-display") == "inline",
             "normalized": item.get("data-tex-normalized"),
             "label": item.get("aria-label") if item.get("role") == "math" else None,
         }
@@ -684,9 +685,12 @@ def convert(
             if extsrc:
                 # <chem> holds the formula alone, which MediaWiki typesets as \ce{...}
                 item.set("data-tex", rf"\ce{{{extsrc}}}" if mw.get("name") == "chem" else extsrc)
+            display = mw.get("attrs", {}).get("display")
+            if display:
+                item.set("data-display", display)
             # Some pages mark a block formula only with the display attribute,
             # without this class
-            if mw.get("attrs", {}).get("display") == "block":
+            if display == "block":
                 item.classes.add("mwe-math-element-block")
 
     for item in SEL_WITH_DATA_MW_ATTR(doc):

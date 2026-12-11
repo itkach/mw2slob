@@ -7,7 +7,9 @@ from mw2slob import math_render
 from formulas import (
     FORMULAS,
     LOADING_FORMULAS,
+    STYLES_ARTICLE,
     Formula,
+    assert_styles,
     article,
     assert_typeset,
     by_id,
@@ -43,6 +45,10 @@ def test_loading_formula(render_config, id):
 @pytest.mark.parametrize("id", MACROS)
 def test_macro(rendered, id):
     assert_typeset(rendered[id])
+
+
+def test_styles(renderer):
+    assert_styles(by_id(convert_article(STYLES_ARTICLE, renderer.render)))
 
 
 def test_unbraced_needs_normalized(renderer):

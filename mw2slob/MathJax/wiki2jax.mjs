@@ -8,8 +8,9 @@
  *   </span>
  * where data-tex holds the raw TeX source (set by mw2slob/convert.py from
  * the extension's data-mw.body.extsrc, since the original data-mw
- * attribute itself is stripped elsewhere in the conversion pipeline), and
- * data-tex-normalized the TeX as MediaWiki normalized it (see typeset).
+ * attribute itself is stripped elsewhere in the conversion pipeline),
+ * data-tex-normalized the TeX as MediaWiki normalized it (see typeset), and
+ * data-display the extension's display attribute, if it has one.
  * The fallback <img> points at the Wikimedia REST API and is useless
  * offline, so convert.py already strips its src/srcset.
  *
@@ -44,13 +45,14 @@ export function prefilter(tex) {
 // How a formula is typeset: the TeX and whether it's display math. As on
 // Wikipedia, MediaWiki's block formulas are display math, and the rest are
 // inline; one alone in its parent, as in <dd><span class="mwe-math-element">
-// ...</span></dd> (an indented line) or a table cell, in display style.
-export function typesetting(tex, { block, alone }) {
+// ...</span></dd> (an indented line) or a table cell, in display style,
+// unless it's marked inline, which MediaWiki typesets in text style.
+export function typesetting(tex, { block, alone, inline }) {
   tex = prefilter(tex);
   if (block) {
     return { tex, display: true };
   }
-  return { tex: alone ? `{\\displaystyle ${tex}}` : tex, display: false };
+  return { tex: alone && !inline ? `{\\displaystyle ${tex}}` : tex, display: false };
 }
 
 // MediaWiki's normalized TeX, {\displaystyle ...}, without the style, which
@@ -108,7 +110,11 @@ function isAlone(node) {
 async function renderOne(node, tex, normalized) {
   let rendered;
   try {
-    rendered = await typeset(tex, normalized, { block: isBlock(node), alone: isAlone(node) });
+    rendered = await typeset(tex, normalized, {
+      block: isBlock(node),
+      alone: isAlone(node),
+      inline: node.dataset.display === 'inline',
+    });
   } catch (err) {
     console.error('[wiki2jax] failed to render "%s": %s', tex, err.message);
     return;

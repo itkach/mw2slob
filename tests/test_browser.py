@@ -11,8 +11,10 @@ import pytest
 from formulas import (
     FORMULAS,
     LOADING_FORMULAS,
+    STYLES_ARTICLE,
     Formula,
     article,
+    assert_styles,
     assert_typeset,
     convert_article,
     macro_formulas,
@@ -63,20 +65,17 @@ def chrome():
 # Not shown in full in test failures
 @dataclass(repr=False)
 class Page:
-    """An article MediaWiki.js rendered: the content of each paragraph, by
-    id, and the messages logged"""
+    """An article MediaWiki.js rendered: the content of each paragraph and
+    indented line, by id, and the messages logged"""
 
     content: dict
     messages: list
 
 
-def render(site, chrome, name: str, formulas: dict) -> Page:
-    """An article name with formulas, each alone in a paragraph, rendered by
-    MediaWiki.js"""
+def render(site, chrome, name: str, text: str) -> Page:
+    """An article name, the HTML text, rendered by MediaWiki.js"""
     root, url = site
-    (root / f"{name}.html").write_text(
-        convert_article(article(paragraphs(formulas))), encoding="utf-8"
-    )
+    (root / f"{name}.html").write_text(convert_article(text), encoding="utf-8")
     page = chrome.new_page()
     messages = []
     page.on("console", lambda message: messages.append(message))
@@ -89,7 +88,8 @@ def render(site, chrome, name: str, formulas: dict) -> Page:
     except sync_api.TimeoutError:
         pass  # The formulas left fail their tests
     content = page.evaluate(
-        "Object.fromEntries([...document.querySelectorAll('p[id]')].map((p) => [p.id, p.innerHTML]))"
+        "Object.fromEntries([...document.querySelectorAll('p[id], dd[id]')]"
+        ".map((e) => [e.id, e.innerHTML]))"
     )
     page.close()
     return Page(content, messages)
@@ -97,7 +97,9 @@ def render(site, chrome, name: str, formulas: dict) -> Page:
 
 @pytest.fixture(scope="module")
 def page(site, chrome) -> Page:
-    return render(site, chrome, "article", {**FORMULAS, **MACROS, **READER_FORMULAS})
+    return render(
+        site, chrome, "article", article(paragraphs({**FORMULAS, **MACROS, **READER_FORMULAS}))
+    )
 
 
 @pytest.mark.parametrize("id", {**FORMULAS, **READER_FORMULAS})
@@ -113,8 +115,14 @@ def test_macro(page, id):
 
 @pytest.mark.parametrize("id", LOADING_FORMULAS)
 def test_loading_formula(site, chrome, id):
-    page = render(site, chrome, id, {id: LOADING_FORMULAS[id]})
+    page = render(site, chrome, id, article(paragraphs({id: LOADING_FORMULAS[id]})))
     assert_typeset(page.content[id])
+    assert_nothing_logged(page)
+
+
+def test_styles(site, chrome):
+    page = render(site, chrome, "styles", STYLES_ARTICLE)
+    assert_styles(page.content)
     assert_nothing_logged(page)
 
 

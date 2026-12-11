@@ -149,3 +149,28 @@ def assert_typeset(content: str, block: bool = False):
     assert 'fill="red"' not in content
     container = content[: content.index(">")]
     assert ('display="true"' in container) == block
+
+
+# A sum, whose limits go above and below it in display style: alone in an
+# indented line, and so in display style, but in text style when marked
+# inline, as MediaWiki typesets it, and in text
+SUM = r"\sum_{n=0}^\infty x^n"
+STYLES_ARTICLE = article(
+    f'<dl><dd id="alone">{Formula(SUM).html()}</dd>'
+    f'<dd id="inline-alone">{Formula(SUM, display="inline").html()}</dd></dl>'
+    f'<p id="in-text">Text {Formula(SUM).html()} text</p>'
+)
+
+
+def svg_size(content: str) -> tuple:
+    """The size of the first formula in content, which tells display style
+    from text style"""
+    svg = lxml.html.fragment_fromstring(content, create_parent=True).find(".//svg")
+    return svg.get("width"), svg.get("height"), svg.get("style")
+
+
+def assert_styles(content: dict):
+    """That of STYLES_ARTICLE's formulas, by id in content, only the one
+    alone and not marked inline is in display style"""
+    assert svg_size(content["inline-alone"]) == svg_size(content["in-text"])
+    assert svg_size(content["alone"]) != svg_size(content["in-text"])

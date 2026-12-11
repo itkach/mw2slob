@@ -58,6 +58,21 @@ def test_alone():
     assert not in_text["alone"]
 
 
+def test_inline():
+    inline_attr, block_attr, plain = formulas_to_render(
+        paragraphs(
+            {
+                "inline-attr": Formula("a", display="inline"),
+                "block-attr": Formula("a", display="block"),
+                "plain": Formula("a"),
+            }
+        )
+    )
+    assert inline_attr["inline"]
+    assert not block_attr["inline"]
+    assert not plain["inline"]
+
+
 def test_rendered_at_build_time():
     converted = convert_article(
         article(f"<p>{Formula('a').html()}</p>"), lambda formulas: ['<svg id="rendered"></svg>']
