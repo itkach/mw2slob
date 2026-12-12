@@ -10,7 +10,7 @@ from formulas import (
     STYLES_ARTICLE,
     TEXUTIL_FORMULAS,
     TEXUTIL_LEFT_FOR_READER,
-    UNTYPESET_NATIVE,
+    UNTYPESET,
     Formula,
     assert_styles,
     article,
@@ -66,12 +66,13 @@ def test_styles(renderer):
     assert_styles(by_id(convert_article(STYLES_ARTICLE, renderer.render)))
 
 
-def test_untypeset_native(renderer):
-    converted = convert_article(
-        article(paragraphs({"f": UNTYPESET_NATIVE})), renderer.render
-    )
-    assert by_id(converted)["f"].startswith("<math")
-    assert UNTYPESET_NATIVE.mathml in converted
+@pytest.mark.parametrize("id", UNTYPESET)
+def test_untypeset(renderer, id):
+    converted = convert_article(article(paragraphs({id: UNTYPESET[id]})), renderer.render)
+    content = by_id(converted)[id]
+    assert content.startswith("<math")
+    assert ('display="block"' in content) == (UNTYPESET[id].display == "block")
+    assert UNTYPESET[id].mathml in converted
     assert "data-tex" not in converted
 
 

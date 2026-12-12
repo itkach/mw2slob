@@ -73,7 +73,7 @@ def paragraphs(formulas: dict) -> str:
     )
 
 
-def convert_article(text: str, render=None) -> str:
+def convert_article(text: str, render=None, speak=None) -> str:
     params = convert.ConvertParams(
         title="Test",
         aliases=[],
@@ -86,7 +86,7 @@ def convert_article(text: str, render=None) -> str:
         remove_embedded_bg="",
         ensure_ext_image_urls=False,
     )
-    return convert.convert(params, [], {}, {}, render=render).decode("utf-8")
+    return convert.convert(params, [], {}, {}, speak=speak, render=render).decode("utf-8")
 
 
 def by_id(converted: str) -> dict:
@@ -146,14 +146,34 @@ FORMULAS = {
     "native-chem": Formula("H3C-COOH -> H3C-COO- + H+", name="chem", native=True),
 }
 
-# A formula in native MathML with TeX MathJax can't make sense of, as on
-# ukwiki's Chebyshev polynomials page, and no normalized TeX to fall back to
-UNTYPESET_NATIVE = Formula(
-    r"\frac1\sqrt{1-x^2}",
-    mathml="<mfrac><mn>1</mn>"
-    "<msqrt><mn>1</mn><mo>-</mo><msup><mi>x</mi><mn>2</mn></msup></msqrt></mfrac>",
-    native=True,
-)
+# Formulas MathJax can't typeset, either their TeX or the normalized TeX,
+# which MediaWiki did, by id: in native MathML, as on ukwiki's Chebyshev
+# polynomials page, with no normalized TeX, and with a triple bond after a
+# charge, which mhchem took when Mathoid made the MathML, as on ukwiki's
+# Diazomethane page
+UNTYPESET = {
+    "untypeset-native": Formula(
+        r"\frac1\sqrt{1-x^2}",
+        mathml="<mfrac><mn>1</mn>"
+        "<msqrt><mn>1</mn><mo>-</mo><msup><mi>x</mi><mn>2</mn></msup></msqrt></mfrac>",
+        native=True,
+    ),
+    "untypeset-span": Formula(
+        "CH2- -N+#N",
+        name="chem",
+        normalized=r"{\displaystyle {\ce {CH2- -N+#N}}}",
+        mathml="<mrow><msubsup><mtext>CH</mtext><mn>2</mn><mo>-</mo></msubsup><mo>-</mo>"
+        "<msup><mtext>N</mtext><mo>+</mo></msup><mo>#</mo><mtext>N</mtext></mrow>",
+    ),
+    "untypeset-span-block": Formula(
+        "CH2- -N+#N",
+        name="chem",
+        display="block",
+        block_class=True,
+        normalized=r"{\displaystyle {\ce {CH2- -N+#N}}}",
+        mathml="<mtext>N</mtext>",
+    ),
+}
 
 # Formulas that load a MathJax extension themselves, each typeset in a
 # MathJax that hasn't loaded it yet: in one with FORMULAS, those before them

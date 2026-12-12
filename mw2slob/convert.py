@@ -521,17 +521,40 @@ def is_alone(item) -> bool:
     )
 
 
+def use_mathml(item) -> bool:
+    """Leaves item, a formula element, as its MathML, as MediaWiki made it,
+    which the browser draws: the element itself, in native MathML, or the
+    MathML it holds, which takes its place, as renderOne in wiki2jax.mjs does
+    in the reader. False if the formula has no MathML."""
+    found = SEL_MATHML(item)
+    if not found:
+        return False
+    mathml = found[0]
+    if mathml is item:
+        for name in ("data-tex", "data-tex-normalized", "data-display"):
+            item.attrib.pop(name, None)
+        return True
+    for name in ("role", "aria-label"):
+        if name in item.attrib:
+            mathml.set(name, item.get(name))
+    # The MathML a span holds is inline even when the formula isn't
+    if "mwe-math-element-block" in item.classes:
+        mathml.set("display", "block")
+    mathml.tail = item.tail
+    item.getparent().replace(item, mathml)
+    return True
+
+
 def render_math(
     doc, render: Callable[[List[dict]], List[Optional[str]]]
 ) -> Tuple[List[str], bool]:
     """Replaces each formula wiki2jax.mjs would render with a placeholder
     (MATH_PLACEHOLDER) for its HTML rendered by render, laid out as
     wiki2jax.mjs lays it out, with its spoken description (see
-    add_math_speech). A formula in native MathML whose TeX MathJax renders
-    only as an error stays MediaWiki's MathML, which the browser draws, as in
-    wiki2jax.mjs. Returns the HTML in placeholder order, and whether any
-    formula is left for wiki2jax.mjs to render in the dictionary reader: those
-    render gives no HTML for."""
+    add_math_speech). A formula whose TeX MathJax renders only as an error is
+    left as its MathML, if it has any (see use_mathml). Returns the HTML in
+    placeholder order, and whether any formula is left for wiki2jax.mjs to
+    render in the dictionary reader: those render gives no HTML for."""
     items = [(item, item.get("data-tex")) for item in SEL_MW_MATH_ELEMENT(doc) if item.get("data-tex")]
     items += [
         (item, item.get("alt"))
@@ -557,9 +580,7 @@ def render_math(
         if html is None:
             in_reader = True
             continue
-        if item.tag == "math" and "data-mjx-error" in html:
-            for name in ("data-tex", "data-tex-normalized", "data-display"):
-                item.attrib.pop(name, None)
+        if "data-mjx-error" in html and use_mathml(item):
             continue
         placeholder = lxml.html.HtmlComment(MATH_PLACEHOLDER.format(len(rendered)))
         placeholder.tail = item.tail

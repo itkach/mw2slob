@@ -1,6 +1,7 @@
 """How convert() hands formulas to the renderer, and the article it makes of
 what the renderer gives back."""
 
+import lxml.html
 import pytest
 
 from formulas import Formula, article, convert_article, paragraphs
@@ -108,21 +109,37 @@ def test_left_for_reader():
     assert convert.MATH_JAX_SCRIPTS in converted
 
 
+def error(formulas):
+    """MathJax's rendering of TeX it can't make sense of"""
+    return ['<svg data-mjx-error="x"></svg>'] * len(formulas)
+
+
 @both_forms
-def test_tex_error(native):
-    """A formula whose TeX MathJax renders only as an error stays its MathML,
-    if it's in native MathML"""
-    formula = Formula("a", mathml="<mi>a</mi>", native=native)
-    converted = convert_article(
-        article(f"<p>{formula.html()}</p>"), lambda formulas: ['<svg data-mjx-error="x"></svg>']
+@pytest.mark.parametrize("block", [False, True], ids=["inline", "block"])
+def test_tex_error(native, block):
+    """A formula whose TeX MathJax renders only as an error is left as its
+    MathML"""
+    formula = Formula(
+        "a", mathml="<mi>a</mi>", native=native, display="block" if block else None
     )
-    if native:
-        assert "<mi>a</mi></math>" in converted
-        assert "data-mjx-error" not in converted
-        assert "data-tex" not in converted
-    else:
-        assert '<svg data-mjx-error="x"></svg>' in converted
+    converted = convert_article(
+        article(f'<p id="p">Before {formula.html()} after.</p>'), error, speak=lambda mathml: "a"
+    )
+    [p] = lxml.html.fromstring(converted).xpath('//p[@id="p"]')
+    assert (p.text, len(p), p[0].tag, p[0].tail) == ("Before ", 1, "math", " after.")
+    assert (p[0].get("display") == "block") == block
+    content = lxml.html.tostring(p[0], encoding="unicode")
+    assert 'aria-label="a"' in content
+    assert "<mi>a</mi>" in content
+    assert "data-mjx-error" not in content
+    assert "data-tex" not in content
+    assert "display: none" not in content
     assert convert.MATH_JAX_SCRIPTS not in converted
+
+
+def test_tex_error_without_mathml():
+    converted = convert_article(article('<p><img class="tex" alt="a"></p>'), error)
+    assert '<svg data-mjx-error="x"></svg>' in converted
 
 
 def test_mathml_kept():

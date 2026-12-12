@@ -13,7 +13,7 @@ from formulas import (
     LOADING_FORMULAS,
     STYLES_ARTICLE,
     TEXUTIL_FORMULAS,
-    UNTYPESET_NATIVE,
+    UNTYPESET,
     Formula,
     article,
     assert_styles,
@@ -137,10 +137,12 @@ def test_styles(site, chrome):
     assert_nothing_logged(page)
 
 
-def test_untypeset_native(site, chrome):
-    page = render(site, chrome, "untypeset", article(paragraphs({"f": UNTYPESET_NATIVE})))
-    assert page.content["f"].startswith("<math")
-    assert UNTYPESET_NATIVE.mathml in page.content["f"]
+@pytest.mark.parametrize("id", UNTYPESET)
+def test_untypeset(site, chrome, id):
+    page = render(site, chrome, id, article(paragraphs({id: UNTYPESET[id]})))
+    assert page.content[id].startswith("<math")
+    assert ('display="block"' in page.content[id]) == (UNTYPESET[id].display == "block")
+    assert UNTYPESET[id].mathml in page.content[id]
     assert_nothing_logged(page)
 
 

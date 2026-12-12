@@ -18,10 +18,10 @@
  *
  * This module finds those elements and replaces each one with an SVG
  * rendered locally by MathJax, so no network access is needed, laid out as
- * Wikipedia shows it (see typesetting). A formula in native MathML whose TeX
- * MathJax can't typeset stays the MathML, which the browser draws. A spoken
- * description convert.py gave the element (role and aria-label) moves to the
- * rendered formula.
+ * Wikipedia shows it (see typesetting), or, if MathJax can't typeset its
+ * TeX, with the formula's MathML, as MediaWiki made it, which the browser
+ * draws. A spoken description convert.py gave the element (role and
+ * aria-label) moves to the rendered formula.
  * mw2slob/render/mathjax.mjs renders formulas the same way at build time.
  */
 
@@ -123,9 +123,19 @@ async function renderOne(node, tex, normalized) {
     console.error('[wiki2jax] failed to render "%s": %s', tex, err.message);
     return;
   }
-  if (node.localName === 'math' && hasError(MathJax.startup.adaptor, rendered)) {
-    node.removeAttribute('data-tex');
-    return;
+  if (hasError(MathJax.startup.adaptor, rendered)) {
+    const mathml = node.localName === 'math' ? node : node.querySelector('math');
+    if (mathml === node) {
+      node.removeAttribute('data-tex');
+      return;
+    }
+    if (mathml) {
+      rendered = mathml;
+      // The MathML a span holds is inline even when the formula isn't
+      if (isBlock(node)) {
+        rendered.setAttribute('display', 'block');
+      }
+    }
   }
   for (const name of ['role', 'aria-label']) {
     if (node.hasAttribute(name)) {
