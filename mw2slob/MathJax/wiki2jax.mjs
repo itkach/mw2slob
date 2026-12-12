@@ -6,6 +6,8 @@
  *     <span class="mwe-math-mathml-inline">...</span>
  *     <img class="mwe-math-fallback-image-inline" src="https://wikimedia.org/...">
  *   </span>
+ * or, with native MathML output, as the MathML itself,
+ *   <math class="mwe-math-element" data-tex="...">...</math>
  * where data-tex holds the raw TeX source (set by mw2slob/convert.py from
  * the extension's data-mw.body.extsrc, since the original data-mw
  * attribute itself is stripped elsewhere in the conversion pipeline),
@@ -16,12 +18,14 @@
  *
  * This module finds those elements and replaces each one with an SVG
  * rendered locally by MathJax, so no network access is needed, laid out as
- * Wikipedia shows it (see typesetting). A spoken description convert.py gave
- * the element (role and aria-label) moves to the rendered formula.
+ * Wikipedia shows it (see typesetting). A formula in native MathML whose TeX
+ * MathJax can't typeset stays the MathML, which the browser draws. A spoken
+ * description convert.py gave the element (role and aria-label) moves to the
+ * rendered formula.
  * mw2slob/render/mathjax.mjs renders formulas the same way at build time.
  */
 
-const MATH_SELECTOR = 'span.mwe-math-element[data-tex]';
+const MATH_SELECTOR = 'span.mwe-math-element[data-tex], math.mwe-math-element[data-tex]';
 const LEGACY_MATH_SELECTOR = 'img.tex[alt], img.mwe-math-fallback-image-inline[alt]';
 
 // MediaWiki-specific TeX source massaging, ported from the old texvc
@@ -117,6 +121,10 @@ async function renderOne(node, tex, normalized) {
     });
   } catch (err) {
     console.error('[wiki2jax] failed to render "%s": %s', tex, err.message);
+    return;
+  }
+  if (node.localName === 'math' && hasError(MathJax.startup.adaptor, rendered)) {
+    node.removeAttribute('data-tex');
     return;
   }
   for (const name of ['role', 'aria-label']) {

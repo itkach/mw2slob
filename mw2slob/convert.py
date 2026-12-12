@@ -51,21 +51,23 @@ ConvertParams = collections.namedtuple(
 
 NEWLINE_RE = re.compile(r"[\n]{2,}")
 
-# Modern MediaWiki (1.41+) math output uses <span class="mwe-math-element">
-# with TeX source in data-mw.body.extsrc attribute
+# Modern MediaWiki (1.41+) marks up a formula as <span class="mwe-math-element">
+# holding its MathML and a fallback image, or, with native MathML output, as
+# <math class="mwe-math-element">, the MathML itself; either has the TeX
+# source in its data-mw attribute's body.extsrc
 # Legacy (old MediaWiki) math used <img class="tex"> and related elements
-SEL_MW_MATH_ELEMENT = CSSSelector("span.mwe-math-element")
+SEL_MW_MATH_ELEMENT = CSSSelector("span.mwe-math-element, math.mwe-math-element")
 SEL_IMG_TEX = CSSSelector('img.tex,img[class*="mwe-math-fallback"]')
 SEL_MATH_FALLBACK_IMG = CSSSelector('img[class*="mwe-math-fallback"]')
 SEL_MATHML = CSSSelector("math")
-# What wiki2jax.mjs renders besides span.mwe-math-element[data-tex]
+# What wiki2jax.mjs renders besides formula elements with data-tex
 SEL_LEGACY_MATH = CSSSelector("img.tex[alt], img.mwe-math-fallback-image-inline[alt]")
 SEL_A_NEW = CSSSelector("a.new")
 SEL_A_HREF_CITE = CSSSelector('a[href^="#cite"]')
 SEL_A_IPA = CSSSelector("span.IPA>a")
 # Match both modern (mwe-math-element) and legacy math elements
 SEL_MATH = CSSSelector(
-    "span.mwe-math-element, "
+    "span.mwe-math-element, math.mwe-math-element, "
     "img.tex, .mwe-math-fallback-png-display, "
     ".mwe-math-fallback-image-inline, "
     ".mwe-math-fallback-png-inline, "
@@ -109,6 +111,10 @@ CLEANER = lxml.html.clean.Cleaner(
     embedded=True,
     page_structure=True,
     safe_attrs_only=False,
+    # Its list of tags has <math> and <svg> but not the elements in them, nor
+    # <bdi> or <rb>, which MediaWiki's HTML has: formulas' MathML, the SVG of
+    # charts, and the rest; it has no tags MediaWiki didn't make
+    remove_unknown_tags=False,
 )
 
 
@@ -521,7 +527,9 @@ def render_math(
     """Replaces each formula wiki2jax.mjs would render with a placeholder
     (MATH_PLACEHOLDER) for its HTML rendered by render, laid out as
     wiki2jax.mjs lays it out, with its spoken description (see
-    add_math_speech). Returns the HTML in placeholder order, and whether any
+    add_math_speech). A formula in native MathML whose TeX MathJax renders
+    only as an error stays MediaWiki's MathML, which the browser draws, as in
+    wiki2jax.mjs. Returns the HTML in placeholder order, and whether any
     formula is left for wiki2jax.mjs to render in the dictionary reader: those
     render gives no HTML for."""
     items = [(item, item.get("data-tex")) for item in SEL_MW_MATH_ELEMENT(doc) if item.get("data-tex")]
@@ -548,6 +556,10 @@ def render_math(
     for (item, _), html in zip(items, render(formulas)):
         if html is None:
             in_reader = True
+            continue
+        if item.tag == "math" and "data-mjx-error" in html:
+            for name in ("data-tex", "data-tex-normalized", "data-display"):
+                item.attrib.pop(name, None)
             continue
         placeholder = lxml.html.HtmlComment(MATH_PLACEHOLDER.format(len(rendered)))
         placeholder.tail = item.tail
@@ -579,7 +591,6 @@ def convert(
     text = NEWLINE_RE.sub("\n", text)
     doc = fromstring(text)
 
-    # Before CLEANER, which removes the MathML
     keep_normalized_tex(doc)
     if speak:
         add_math_speech(doc, speak)

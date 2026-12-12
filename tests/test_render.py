@@ -10,6 +10,7 @@ from formulas import (
     STYLES_ARTICLE,
     TEXUTIL_FORMULAS,
     TEXUTIL_LEFT_FOR_READER,
+    UNTYPESET_NATIVE,
     Formula,
     assert_styles,
     article,
@@ -63,6 +64,15 @@ def test_macro(rendered, id):
 
 def test_styles(renderer):
     assert_styles(by_id(convert_article(STYLES_ARTICLE, renderer.render)))
+
+
+def test_untypeset_native(renderer):
+    converted = convert_article(
+        article(paragraphs({"f": UNTYPESET_NATIVE})), renderer.render
+    )
+    assert by_id(converted)["f"].startswith("<math")
+    assert UNTYPESET_NATIVE.mathml in converted
+    assert "data-tex" not in converted
 
 
 def test_unbraced_needs_normalized(renderer):

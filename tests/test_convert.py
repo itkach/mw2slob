@@ -1,8 +1,13 @@
 """How convert() hands formulas to the renderer, and the article it makes of
 what the renderer gives back."""
 
+import pytest
+
 from formulas import Formula, article, convert_article, paragraphs
 from mw2slob import convert
+
+# Whether formulas are in MediaWiki's native MathML output (see Formula)
+both_forms = pytest.mark.parametrize("native", [False, True], ids=["span", "native"])
 
 
 def formulas_to_render(body: str) -> list:
@@ -17,13 +22,15 @@ def formulas_to_render(body: str) -> list:
     return asked
 
 
-def test_math_source():
-    [formula] = formulas_to_render(f"<p>{Formula('a+b').html()}</p>")
+@both_forms
+def test_math_source(native):
+    [formula] = formulas_to_render(f"<p>{Formula('a+b', native=native).html()}</p>")
     assert formula["tex"] == "a+b"
 
 
-def test_chem_typeset_as_ce():
-    [formula] = formulas_to_render(f"<p>{Formula('H2O', name='chem').html()}</p>")
+@both_forms
+def test_chem_typeset_as_ce(native):
+    [formula] = formulas_to_render(f"<p>{Formula('H2O', name='chem', native=native).html()}</p>")
     assert formula["tex"] == r"\ce{H2O}"
 
 
@@ -33,14 +40,15 @@ def test_normalized_tex():
     assert formula["normalized"] == r"{\displaystyle {\frac {a}{b}}}"
 
 
-def test_block():
+@both_forms
+def test_block(native):
     block, block_attr, inline_attr, plain = formulas_to_render(
         paragraphs(
             {
-                "block": Formula("a", display="block", block_class=True),
-                "block-attr": Formula("a", display="block"),
-                "inline-attr": Formula("a", display="inline"),
-                "plain": Formula("a"),
+                "block": Formula("a", display="block", block_class=True, native=native),
+                "block-attr": Formula("a", display="block", native=native),
+                "inline-attr": Formula("a", display="inline", native=native),
+                "plain": Formula("a", native=native),
             }
         )
     )
@@ -50,21 +58,24 @@ def test_block():
     assert not plain["block"]
 
 
-def test_alone():
+@both_forms
+def test_alone(native):
+    a, b = Formula("a", native=native), Formula("b", native=native)
     alone, in_text = formulas_to_render(
-        f"<dl><dd>{Formula('a').html()}</dd></dl><p>Text {Formula('b').html()} text</p>"
+        f"<dl><dd>{a.html()}</dd></dl><p>Text {b.html()} text</p>"
     )
     assert alone["alone"]
     assert not in_text["alone"]
 
 
-def test_inline():
+@both_forms
+def test_inline(native):
     inline_attr, block_attr, plain = formulas_to_render(
         paragraphs(
             {
-                "inline-attr": Formula("a", display="inline"),
-                "block-attr": Formula("a", display="block"),
-                "plain": Formula("a"),
+                "inline-attr": Formula("a", display="inline", native=native),
+                "block-attr": Formula("a", display="block", native=native),
+                "plain": Formula("a", native=native),
             }
         )
     )
@@ -73,9 +84,11 @@ def test_inline():
     assert not plain["inline"]
 
 
-def test_rendered_at_build_time():
+@both_forms
+def test_rendered_at_build_time(native):
     converted = convert_article(
-        article(f"<p>{Formula('a').html()}</p>"), lambda formulas: ['<svg id="rendered"></svg>']
+        article(f"<p>{Formula('a', native=native).html()}</p>"),
+        lambda formulas: ['<svg id="rendered"></svg>'],
     )
     assert '<svg id="rendered"></svg>' in converted
     assert "mwe-math-element" not in converted
@@ -95,8 +108,40 @@ def test_left_for_reader():
     assert convert.MATH_JAX_SCRIPTS in converted
 
 
-def test_rendered_in_reader():
-    converted = convert_article(article(f"<p>{Formula('a').html()}</p>"))
+@both_forms
+def test_tex_error(native):
+    """A formula whose TeX MathJax renders only as an error stays its MathML,
+    if it's in native MathML"""
+    formula = Formula("a", mathml="<mi>a</mi>", native=native)
+    converted = convert_article(
+        article(f"<p>{formula.html()}</p>"), lambda formulas: ['<svg data-mjx-error="x"></svg>']
+    )
+    if native:
+        assert "<mi>a</mi></math>" in converted
+        assert "data-mjx-error" not in converted
+        assert "data-tex" not in converted
+    else:
+        assert '<svg data-mjx-error="x"></svg>' in converted
+    assert convert.MATH_JAX_SCRIPTS not in converted
+
+
+def test_mathml_kept():
+    formula = Formula("a", mathml="<mfrac><mi>a</mi><mi>b</mi></mfrac>", native=True)
+    converted = convert_article(article(f"<p>{formula.html()}</p>"))
+    assert "<mfrac><mi>a</mi><mi>b</mi></mfrac></math>" in converted
+
+
+def test_bdi_and_svg_kept():
+    converted = convert_article(
+        article('<p><bdi>a</bdi><svg><g><text>b</text></g></svg></p>')
+    )
+    assert "<bdi>a</bdi>" in converted
+    assert "<svg><g><text>b</text></g></svg>" in converted
+
+
+@both_forms
+def test_rendered_in_reader(native):
+    converted = convert_article(article(f"<p>{Formula('a', native=native).html()}</p>"))
     assert 'data-tex="a"' in converted
     assert convert.MATH_JAX_SCRIPTS in converted
     assert convert.MATHJAX_STYLESHEET_LINK not in converted

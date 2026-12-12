@@ -22,7 +22,9 @@ class Formula:
     """A formula's <math> or <chem> as MediaWiki has it: extsrc, its source;
     normalized, the TeX MediaWiki normalized it to; display, its display
     attribute; block_class, whether its element has mwe-math-element-block;
-    mathml, the MathML MediaWiki gives for it, without the <math> element."""
+    mathml, the MathML MediaWiki gives for it, without the <math> element;
+    native, whether it's in MediaWiki's native MathML output, which has the
+    <math> element, without alttext, as the formula's element."""
 
     extsrc: str
     name: str = "math"
@@ -30,12 +32,21 @@ class Formula:
     normalized: Optional[str] = None
     block_class: bool = False
     mathml: str = "<mrow></mrow>"
+    native: bool = False
 
     def html(self) -> str:
         data_mw = {"name": self.name, "body": {"extsrc": self.extsrc}}
         if self.display:
             data_mw["attrs"] = {"display": self.display}
         block = self.display == "block"
+        if self.native:
+            display = ' display="block"' if block else ""
+            return (
+                '<math xmlns="http://www.w3.org/1998/Math/MathML" class="mwe-math-element'
+                f' mwe-math-element-{"block" if self.block_class else "inline"}"{display}'
+                f' typeof="mw:Extension/math" data-mw="{html.escape(json.dumps(data_mw))}">'
+                f"{self.mathml}</math>"
+            )
         alttext = self.normalized or self.extsrc
         return (
             f'<span class="mwe-math-element{" mwe-math-element-block" if self.block_class else ""}"'
@@ -128,7 +139,21 @@ FORMULAS = {
     # Block formulas, some marked only by the display attribute
     "block": Formula(r"\sum_{n=0}^\infty x^n", display="block", block_class=True),
     "block-attr": Formula(r"\sum_{n=0}^\infty x^n", display="block"),
+    "native": Formula(r"\frac{a}{b}", mathml="<mfrac><mi>a</mi><mi>b</mi></mfrac>", native=True),
+    "native-block": Formula(
+        r"\sum_{n=0}^\infty x^n", display="block", block_class=True, native=True
+    ),
+    "native-chem": Formula("H3C-COOH -> H3C-COO- + H+", name="chem", native=True),
 }
+
+# A formula in native MathML with TeX MathJax can't make sense of, as on
+# ukwiki's Chebyshev polynomials page, and no normalized TeX to fall back to
+UNTYPESET_NATIVE = Formula(
+    r"\frac1\sqrt{1-x^2}",
+    mathml="<mfrac><mn>1</mn>"
+    "<msqrt><mn>1</mn><mo>-</mo><msup><mi>x</mi><mn>2</mn></msup></msqrt></mfrac>",
+    native=True,
+)
 
 # Formulas that load a MathJax extension themselves, each typeset in a
 # MathJax that hasn't loaded it yet: in one with FORMULAS, those before them

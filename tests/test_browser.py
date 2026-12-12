@@ -13,6 +13,7 @@ from formulas import (
     LOADING_FORMULAS,
     STYLES_ARTICLE,
     TEXUTIL_FORMULAS,
+    UNTYPESET_NATIVE,
     Formula,
     article,
     assert_styles,
@@ -85,7 +86,7 @@ def render(site, chrome, name: str, text: str) -> Page:
     page.goto(f"{url}{name}.html")
     try:
         page.wait_for_function(
-            "!document.querySelector('span.mwe-math-element[data-tex]')", timeout=10_000
+            "!document.querySelector('.mwe-math-element[data-tex]')", timeout=10_000
         )
     except sync_api.TimeoutError:
         pass  # The formulas left fail their tests
@@ -133,6 +134,13 @@ def test_loading_formula(site, chrome, id):
 def test_styles(site, chrome):
     page = render(site, chrome, "styles", STYLES_ARTICLE)
     assert_styles(page.content)
+    assert_nothing_logged(page)
+
+
+def test_untypeset_native(site, chrome):
+    page = render(site, chrome, "untypeset", article(paragraphs({"f": UNTYPESET_NATIVE})))
+    assert page.content["f"].startswith("<math")
+    assert UNTYPESET_NATIVE.mathml in page.content["f"]
     assert_nothing_logged(page)
 
 

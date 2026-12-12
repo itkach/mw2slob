@@ -78,9 +78,12 @@ def test_formulas_left_for_reader(tmp_path, math_rendering):
     assert has_mathjax(content)
 
 
-def test_math_speech(tmp_path, js_runtime):
+@pytest.mark.parametrize("native", [False, True], ids=["span", "native"])
+def test_math_speech(tmp_path, js_runtime, native):
     """In a language only Speech Rule Engine has speech rules for"""
-    fraction = Formula(r"\frac{a}{b}", mathml="<mfrac><mi>a</mi><mi>b</mi></mfrac>")
+    fraction = Formula(
+        r"\frac{a}{b}", mathml="<mfrac><mi>a</mi><mi>b</mi></mfrac>", native=native
+    )
     content = build(
         tmp_path / "test.slob", {"Math": f"<p>{fraction.html()}</p>"}, lang="it", math_speech=True
     )
