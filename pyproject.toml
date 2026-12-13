@@ -62,4 +62,5 @@ mw2slob = ["css/**/*", "js/**/*", "images/**/*", "filters/**/*", "MathJax/**/*",
 [tool.setuptools_scm]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "mw2slob"]
+addopts = "--doctest-modules"
