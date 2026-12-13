@@ -73,8 +73,9 @@ globalThis.MathJax = {
     macros: TEXVC_MACROS,
     autoload: TEXVC_AUTOLOAD,
   },
+  // As in render/mathjax.mjs
   svg: {
-    fontCache: 'local',
+    fontCache: 'none',
   },
   startup: {
     typeset: false,

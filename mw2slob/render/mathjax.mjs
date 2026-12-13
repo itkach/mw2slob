@@ -49,7 +49,10 @@ globalThis.MathJax = {
     require: (file) => requireScript(file),
   },
   tex: { macros: TEXVC_MACROS, autoload: TEXVC_AUTOLOAD },
-  svg: { fontCache: 'local' },
+  // Each glyph drawn where it is, rather than once per formula and referred
+  // to by an id numbered by how many formulas came before: no larger once
+  // compressed, and the same for an article whichever worker renders it
+  svg: { fontCache: 'none' },
   startup: { typeset: false },
   options: { enableSpeech: false, enableBraille: false, enableEnrichment: false },
 };
