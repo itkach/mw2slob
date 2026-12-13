@@ -2,6 +2,7 @@ import logging
 import multiprocessing
 import os
 import sys
+import threading
 import time
 from datetime import timedelta
 from typing import Iterable
@@ -163,6 +164,13 @@ def safe_convert(
         return title, aliases, None, str(ex)
 
 
+# Articles a worker takes at a time
+CHUNK = 100
+# Articles taken from the dump and not yet written, a few chunks per worker;
+# at least CHUNK, or the pool waits for a chunk it can never complete
+IN_FLIGHT = CHUNK * 4 * os.cpu_count()
+
+
 def run(
     slb: slob.Writer,
     articles: Iterable[convert.ConvertParams],
@@ -183,9 +191,21 @@ def run(
     html_content_type = HTML_CHARSET_TMPL.format(html_encoding)
     math_jax_marker = convert.MATH_JAX_MARKER.encode(html_encoding)
     math_in_reader = 0
+    # The pool hands over each result as soon as a worker sends it, and this
+    # loop, which shares the process with reading the dump, may write them
+    # slower than the workers convert, so the semaphore caps the articles taken
+    # from the dump and not yet written
+    in_flight = threading.Semaphore(IN_FLIGHT)
+
+    def taken(articles):
+        for article in articles:
+            in_flight.acquire()
+            yield article
+
     try:
-        resulti = pool.imap_unordered(safe_convert, articles, chunksize=100)
+        resulti = pool.imap_unordered(safe_convert, taken(articles), chunksize=CHUNK)
         for title, aliases, text, error in resulti:
+            in_flight.release()
             if error:
                 print(f"F {title}")
             else:
@@ -205,6 +225,9 @@ def run(
         log.exception("")
         raise
     finally:
+        # terminate waits for the thread that reads the dump, which may be
+        # waiting for the semaphore
+        in_flight.release(IN_FLIGHT)
         pool.terminate()
     return math_in_reader
 
