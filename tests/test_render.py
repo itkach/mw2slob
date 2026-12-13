@@ -100,6 +100,22 @@ def test_label(renderer):
     assert 'aria-label="a plus b"' in html
 
 
+def test_lang(renderer):
+    [html] = renderer.render(
+        [
+            {
+                "tex": "a+b",
+                "normalized": None,
+                "block": False,
+                "alone": False,
+                "label": "a plus b",
+                "lang": "en",
+            }
+        ]
+    )
+    assert 'lang="en"' in html
+
+
 def test_estimated_text_left_for_reader(renderer):
     """Text in a script MathJax's fonts don't cover is drawn with the page's
     font, whose width MathJax can't know at build time"""

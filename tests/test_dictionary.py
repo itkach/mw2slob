@@ -5,7 +5,7 @@ import pytest
 import slob
 
 from formulas import Formula, article
-from mw2slob import convert, core, siteinfo
+from mw2slob import convert, core, js_host, math_speech, siteinfo
 
 
 def info(lang: str):
@@ -17,9 +17,12 @@ def info(lang: str):
     )
 
 
-def build(path, bodies: dict, math_rendering=None, lang="en", math_speech=False) -> dict:
+def build(
+    path, bodies: dict, math_rendering=None, lang="en", speech=False, speech_language=None
+) -> dict:
     """The content of a dictionary at path, for a site in lang, with an
-    article of each body, by key"""
+    article of each body, by key; with speech, formulas get spoken
+    descriptions, in speech_language, by default lang"""
     articles = [
         convert.ConvertParams(
             title=title,
@@ -43,7 +46,9 @@ def build(path, bodies: dict, math_rendering=None, lang="en", math_speech=False)
         # Faster than lzma2, with MathJax's files
         compression="zlib",
         math_rendering=math_rendering,
-        no_math_speech=not math_speech,
+        speech=math_speech.configure(lang, js_host.find_js_runtime(None), speech_language)
+        if speech
+        else None,
     )
     with slob.open(str(path)) as s:
         return {blob.key: blob.content for blob in s}
@@ -85,6 +90,25 @@ def test_math_speech(tmp_path, js_runtime, native):
         r"\frac{a}{b}", mathml="<mfrac><mi>a</mi><mi>b</mi></mfrac>", native=native
     )
     content = build(
-        tmp_path / "test.slob", {"Math": f"<p>{fraction.html()}</p>"}, lang="it", math_speech=True
+        tmp_path / "test.slob", {"Math": f"<p>{fraction.html()}</p>"}, lang="it", speech=True
     )
     assert b'aria-label="a fratto b"' in content["Math"]
+    assert b'lang="' not in content["Math"]
+
+
+@pytest.mark.parametrize("native", [False, True], ids=["span", "native"])
+def test_math_speech_in_another_language(tmp_path, math_rendering, native):
+    """For a site in a language there are no speech rules for"""
+    fraction = Formula(
+        r"\frac{a}{b}", mathml="<mfrac><mi>a</mi><mi>b</mi></mfrac>", native=native
+    )
+    content = build(
+        tmp_path / "test.slob",
+        {"Math": f"<p>{fraction.html()}</p>"},
+        math_rendering,
+        lang="uk",
+        speech=True,
+        speech_language="en",
+    )
+    assert b'aria-label="a over b"' in content["Math"]
+    assert b'lang="en"' in content["Math"]

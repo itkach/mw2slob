@@ -124,6 +124,37 @@ def test_speech_of_mathml(native):
     assert "<mi>a</mi>" in mathml
 
 
+@both_forms
+@pytest.mark.parametrize("speech_lang", [None, "en"])
+def test_speech_lang_rendered(native, speech_lang):
+    """A formula rendered at build time is marked with the language of its
+    spoken description, if it isn't the article's"""
+    asked = []
+
+    def render(formulas):
+        asked.extend(formulas)
+        return ["<svg></svg>"] * len(formulas)
+
+    formula = Formula("a", mathml="<mi>a</mi>", native=native)
+    convert_article(
+        article(f"<p>{formula.html()}</p>"), render, speak=lambda mathml: "a", speech_lang=speech_lang
+    )
+    [formula] = asked
+    assert (formula["label"], formula["lang"]) == ("a", speech_lang)
+
+
+@both_forms
+def test_speech_lang_in_reader(native):
+    """A formula left for the dictionary reader keeps the language of its
+    spoken description for wiki2jax.mjs to move to the rendered formula"""
+    formula = Formula("a", mathml="<mi>a</mi>", native=native)
+    converted = convert_article(
+        article(f"<p>{formula.html()}</p>"), speak=lambda mathml: "a", speech_lang="en"
+    )
+    [item] = lxml.html.fromstring(converted).cssselect(".mwe-math-element")
+    assert (item.get("aria-label"), item.get("lang")) == ("a", "en")
+
+
 def error(formulas):
     """MathJax's rendering of TeX it can't make sense of"""
     return ['<svg data-mjx-error="x"></svg>'] * len(formulas)
@@ -138,13 +169,17 @@ def test_tex_error(native, block):
         "a", mathml="<mi>a</mi>", native=native, display="block" if block else None
     )
     converted = convert_article(
-        article(f'<p id="p">Before {formula.html()} after.</p>'), error, speak=lambda mathml: "a"
+        article(f'<p id="p">Before {formula.html()} after.</p>'),
+        error,
+        speak=lambda mathml: "a",
+        speech_lang="en",
     )
     [p] = lxml.html.fromstring(converted).xpath('//p[@id="p"]')
     assert (p.text, len(p), p[0].tag, p[0].tail) == ("Before ", 1, "math", " after.")
     assert (p[0].get("display") == "block") == block
     content = lxml.html.tostring(p[0], encoding="unicode")
     assert 'aria-label="a"' in content
+    assert 'lang="en"' in content
     assert "<mi>a</mi>" in content
     assert "data-mjx-error" not in content
     assert "data-tex" not in content

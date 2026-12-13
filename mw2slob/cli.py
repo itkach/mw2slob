@@ -11,6 +11,7 @@ from . import core
 from . import dump
 from . import js_host
 from . import math_render
+from . import math_speech
 from . import scrape
 from . import siteinfo
 
@@ -92,7 +93,54 @@ def math_rendering(args):
     return rendering
 
 
-def run(outname, info, articles, args, math):
+def speech_unavailable(ex: math_speech.SpeechUnavailable) -> str:
+    """Why formulas can't be given spoken descriptions, and what can be done
+    about it: another language, if an engine has others, installing what the
+    engines that can't run need, another JavaScript runtime, if engines
+    failed to start, or none"""
+    options = []
+    if ex.available:
+        languages = sorted({language for languages in ex.available.values() for language in languages})
+        options.append(
+            "have them spoken in another language with --math-speech-language,\n"
+            f"    one of {', '.join(languages)}"
+        )
+    if ex.missing:
+        options.append(
+            "install "
+            + ("mw2slob[speech], or " if math_speech.MATHCAT in ex.missing else "")
+            + "Bun, Node.js or Deno, making sure it's on PATH"
+        )
+        options.append("give the JavaScript runtime to use with --js-runtime")
+    elif ex.failed:
+        options.append("give another JavaScript runtime with --js-runtime")
+    options.append("leave them without spoken descriptions with --no-math-speech")
+    reason = f"Formulas can't be given spoken descriptions in {ex.language}: {ex}.\n"
+    if len(options) == 1:
+        return f"{reason}{options[0][0].upper()}{options[0][1:]}."
+    return (
+        f"{reason}Either\n"
+        + ",\n".join(f"  - {option}" for option in options[:-1])
+        + f", or\n  - {options[-1]}"
+    )
+
+
+def math_speech_config(args, info):
+    """What math_speech.configure gives for the language asked for with
+    --math-speech-language, by default the site's, or None with
+    --no-math-speech. Exits if formulas can't be given spoken descriptions in
+    the language, rather than build a dictionary whose formulas read-aloud
+    skips: a message about it would be lost in the build's output."""
+    if args.no_math_speech:
+        return None
+    js_runtime = js_host.find_js_runtime(args.js_runtime)
+    try:
+        return math_speech.configure(info.sitelang, js_runtime, args.math_speech_language)
+    except math_speech.SpeechUnavailable as ex:
+        sys.exit(speech_unavailable(ex))
+
+
+def run(outname, info, articles, args, math, speech):
     tags = get_tags(args, info)
     filters = get_filters(args)
     core.create_slob(
@@ -104,8 +152,7 @@ def run(outname, info, articles, args, math):
         workdir=args.workdir,
         min_bin_size=args.bin_size,
         math_rendering=math,
-        no_math_speech=args.no_math_speech,
-        js_runtime=args.js_runtime,
+        speech=speech,
         html_encoding=args.html_encoding,
         tags=tags,
         filters=filters,
@@ -117,6 +164,7 @@ def cli_dump(args):
     outname = dump.get_outname(args)
     siteinfo_dict = dump.get_siteinfo(args)
     info = siteinfo.info(siteinfo_dict, args.local_namespaces)
+    speech = math_speech_config(args, info)
     dump_files = []
     couch_urls = []
     for name in args.dump_file:
@@ -147,7 +195,14 @@ def cli_dump(args):
         ensure_ext_image_urls=args.ensure_ext_image_urls,
         page_index_path=page_index_path,
     )
-    run(outname, info, itertools.chain(*scrape_articles, dump_articles), args, math)
+    run(
+        outname,
+        info,
+        itertools.chain(*scrape_articles, dump_articles),
+        args,
+        math,
+        speech,
+    )
 
 
 def cli_dump_records_build(args):
@@ -251,6 +306,7 @@ def cli_scrape(args):
     outname = scrape.get_outname(args)
     siteinfo_dict = scrape.get_siteinfo(args)
     info = siteinfo.info(siteinfo_dict, args.local_namespaces)
+    speech = math_speech_config(args, info)
     articles = scrape.articles(
         args.couch_url,
         info,
@@ -263,7 +319,7 @@ def cli_scrape(args):
         remove_embedded_bg=args.remove_embedded_bg,
         ensure_ext_image_urls=args.ensure_ext_image_urls,
     )
-    run(outname, info, articles, args, math)
+    run(outname, info, articles, args, math, speech)
 
 
 def default_filter_dir():
@@ -463,7 +519,20 @@ def arg_parser():
         ),
     )
 
-    base_parser.add_argument(
+    speech_options = base_parser.add_mutually_exclusive_group()
+
+    speech_options.add_argument(
+        "--math-speech-language",
+        type=str,
+        help=(
+            "Language of the spoken descriptions formulas get (used by "
+            "read-aloud in dictionary readers), such as en or pt-br, for a "
+            "site in a language there are no speech rules for. Default: the "
+            "site's language"
+        ),
+    )
+
+    speech_options.add_argument(
         "--no-math-speech",
         action="store_true",
         help=(

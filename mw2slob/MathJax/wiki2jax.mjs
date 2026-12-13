@@ -21,7 +21,7 @@
  * Wikipedia shows it (see typesetting), or, if MathJax can't typeset its
  * TeX, with the formula's MathML, as MediaWiki made it, which the browser
  * draws. A spoken description convert.py gave the element (role and
- * aria-label) moves to the rendered formula.
+ * aria-label), and its language (lang), move to the rendered formula.
  * mw2slob/render/mathjax.mjs renders formulas the same way at build time.
  */
 
@@ -137,7 +137,7 @@ async function renderOne(node, tex, normalized) {
       }
     }
   }
-  for (const name of ['role', 'aria-label']) {
+  for (const name of ['role', 'aria-label', 'lang']) {
     if (node.hasAttribute(name)) {
       rendered.setAttribute(name, node.getAttribute(name));
     }

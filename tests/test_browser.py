@@ -75,10 +75,11 @@ class Page:
     messages: list
 
 
-def render(site, chrome, name: str, text: str) -> Page:
-    """An article name, the HTML text, rendered by MediaWiki.js"""
+def render(site, chrome, name: str, text: str, **convert_args) -> Page:
+    """An article name, the HTML text, converted with convert_args and
+    rendered by MediaWiki.js"""
     root, url = site
-    (root / f"{name}.html").write_text(convert_article(text), encoding="utf-8")
+    (root / f"{name}.html").write_text(convert_article(text, **convert_args), encoding="utf-8")
     page = chrome.new_page()
     messages = []
     page.on("console", lambda message: messages.append(message))
@@ -134,6 +135,25 @@ def test_loading_formula(site, chrome, id):
 def test_styles(site, chrome):
     page = render(site, chrome, "styles", STYLES_ARTICLE)
     assert_styles(page.content)
+    assert_nothing_logged(page)
+
+
+@pytest.mark.parametrize("native", [False, True], ids=["span", "native"])
+def test_speech_lang(site, chrome, native):
+    """The language of a formula's spoken description moves to the rendered
+    formula with the description"""
+    formula = Formula("a", mathml="<mi>a</mi>", native=native)
+    page = render(
+        site,
+        chrome,
+        f"speech-lang-{native}",
+        article(paragraphs({"f": formula})),
+        speak=lambda mathml: "a",
+        speech_lang="en",
+    )
+    assert page.content["f"].startswith("<mjx-container")
+    assert 'aria-label="a"' in page.content["f"]
+    assert 'lang="en"' in page.content["f"]
     assert_nothing_logged(page)
 
 

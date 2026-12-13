@@ -9,9 +9,9 @@
 // {"status": 1, "text": <error message>}, as speech/mathcat.mjs does for
 // MathCAT's exports. Calls:
 //   version - Speech Rule Engine's version.
-//   languages - the languages it has speech rules for, space separated.
-//     These include the braille codes euro and nemeth, which no site
-//     language matches.
+//   languages - the languages it has speech rules for, space separated:
+//     its locales but for the braille codes (euro, nemeth), which aren't
+//     languages.
 //   set_language - sets the language for speak, one of languages.
 //   speak - the speech for the MathML text.
 import { createRequire } from 'node:module';
@@ -25,6 +25,18 @@ import readline from 'node:readline';
 console.log = console.info = console.warn = console.error = () => {};
 
 const sre = createRequire(import.meta.url)('./sre/sre.js');
+
+// Names languages, and nothing else: no name for a braille code
+const LANGUAGE_NAMES = new Intl.DisplayNames(['en'], { type: 'language', fallback: 'none' });
+
+function isLanguage(locale) {
+  try {
+    return LANGUAGE_NAMES.of(locale) !== undefined;
+  } catch {
+    // Not even a well-formed language code, such as euro
+    return false;
+  }
+}
 
 async function setLanguage(locale) {
   // ClearSpeak, as MathCAT speaks by default, where Speech Rule Engine has
@@ -43,7 +55,7 @@ async function call(name, text) {
     case 'version':
       return sre.version;
     case 'languages':
-      return [...sre.variables.LOCALES.keys()].join(' ');
+      return [...sre.variables.LOCALES.keys()].filter(isLanguage).join(' ');
     case 'set_language':
       return setLanguage(text);
     case 'speak':

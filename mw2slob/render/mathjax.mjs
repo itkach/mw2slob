@@ -11,12 +11,13 @@
 //   {"call": "version"} - MathJax's version.
 //   {"call": "stylesheet"} - the CSS the rendered formulas need.
 //   {"call": "render", "formulas": [{"tex", "normalized", "block", "alone",
-//     "inline", "label"}, ...]}
+//     "inline", "label", "lang"}, ...]}
 //     - for each formula (tex, normalized and the layout as typeset in
 //     wiki2jax.mjs takes them), {"html": <mjx-container element>,
 //     "estimated": <whether it has text drawn with the page's font, whose
 //     width MathJax can only guess here>}, its spoken description, if it has
-//     a label, as the container's aria-label, or {"error": <message>}. TeX
+//     a label, as the container's aria-label, and lang, if it has one, as
+//     the container's, or {"error": <message>}. TeX
 //     MathJax can't make sense of is rendered as the error MathJax shows for
 //     it, as in the browser.
 import fs from 'node:fs';
@@ -92,13 +93,16 @@ function hasEstimatedText(node) {
   return adaptor.childNodes(node).some(hasEstimatedText);
 }
 
-async function render({ tex, normalized, block, alone, inline, label }) {
+async function render({ tex, normalized, block, alone, inline, label, lang }) {
   try {
     const node = await typeset(tex, normalized, { block, alone, inline });
     prune(node);
     if (label) {
       adaptor.setAttribute(node, 'role', 'math');
       adaptor.setAttribute(node, 'aria-label', label);
+    }
+    if (lang) {
+      adaptor.setAttribute(node, 'lang', lang);
     }
     return { html: adaptor.outerHTML(node), estimated: hasEstimatedText(node) };
   } catch (err) {

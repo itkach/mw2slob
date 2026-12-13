@@ -14,6 +14,8 @@ import importlib.metadata
 import logging
 import os
 from dataclasses import dataclass
+from typing import Dict
+from typing import List
 from typing import Optional
 
 from .js_host import JSProcess
@@ -33,6 +35,38 @@ ENGINES = (MATHCAT, SRE)
 
 class SpeechError(Exception):
     """The speech engine reported an error; the host still works."""
+
+
+# What each of ENGINES needs to run
+NEEDS = {
+    MATHCAT: "mw2slob[speech] or a JavaScript runtime (bun, node or deno)",
+    SRE: "a JavaScript runtime (bun, node or deno)",
+}
+
+
+class SpeechUnavailable(Exception):
+    """No speech in language: available is the languages each of ENGINES
+    that started has speech rules for, failed why others failed to start,
+    and missing the ones there's nothing to run in (see NEEDS)."""
+
+    def __init__(
+        self,
+        language: str,
+        available: Dict[str, List[str]],
+        failed: List[str] = (),
+        missing: List[str] = (),
+    ):
+        self.language = language
+        self.available = available
+        self.failed = list(failed)
+        self.missing = list(missing)
+        reasons = []
+        if available:
+            reasons.append(f"no speech rules for {language} in {' or '.join(available)}")
+        reasons += self.failed
+        if reasons:
+            reasons += [f"{engine} needs {NEEDS[engine]}" for engine in self.missing]
+        super().__init__("; ".join(reasons) or "no speech engine available")
 
 
 class WasmtimeHost:
@@ -91,11 +125,14 @@ class JSHost:
 
 @dataclass(frozen=True)
 class Config:
-    """What open_speaker() needs; picklable, for worker processes."""
+    """What open_speaker() needs; picklable, for worker processes.
+    mark_language is whether language isn't the site's, so formulas are
+    marked with it, for dictionary readers to read them aloud in it."""
 
     engine: str
     language: str
     js_runtime: Optional[str]
+    mark_language: bool = False
 
 
 class Speaker:
@@ -161,8 +198,8 @@ def _open_host(engine: str, js_runtime: Optional[str]):
 
 
 def match_language(language: str, available: list) -> Optional[str]:
-    """The speech engine's language for a site language: the same language,
-    or failing that its base language (pt for pt-br)."""
+    """The speech engine's language for a language: the same language, or
+    failing that its base language (pt for pt-br)."""
     language = language.lower()
     for candidate in (language, language.split("-")[0]):
         if candidate in available:
@@ -170,41 +207,44 @@ def match_language(language: str, available: list) -> Optional[str]:
     return None
 
 
-def configure(site_language: str, js_runtime: Optional[str] = None):
-    """Checks that speech can be generated for site_language, with the first
-    of ENGINES that has speech rules for it, run in wasmtime or js_runtime,
-    the path of the JavaScript runtime to use, if any. An engine that fails
-    to start is passed over.
+def configure(
+    site_language: str, js_runtime: Optional[str] = None, language: Optional[str] = None
+):
+    """Checks that speech can be generated in language, by default
+    site_language, with the first of ENGINES that has speech rules for it,
+    run in wasmtime or js_runtime, the path of the JavaScript runtime to use,
+    if any. An engine that fails to start is passed over.
 
-    Returns (Config for open_speaker(), what will generate the speech), or
-    (None, the reason there will be no speech).
+    Returns (Config for open_speaker(), what will generate the speech).
+    Raises SpeechUnavailable if no engine that started has speech rules for
+    the language.
     """
-    no_rules, problems = [], []
+    language = language or site_language
+    available, failed, missing = {}, [], []
     for engine in ENGINES:
         try:
             host = _open_host(engine, js_runtime)
             if host is None:
+                missing.append(engine)
                 continue
             try:
-                language = match_language(site_language, host.call("languages").split())
-                if language:
-                    config = Config(engine=engine, language=language, js_runtime=js_runtime)
+                languages = host.call("languages").split()
+                matched = match_language(language, languages)
+                if matched:
+                    config = Config(
+                        engine=engine,
+                        language=matched,
+                        js_runtime=js_runtime,
+                        mark_language=not match_language(site_language, [matched]),
+                    )
                     return config, Speaker(config, host).description
             finally:
                 host.close()
-            no_rules.append(engine)
+            available[engine] = languages
         except Exception as ex:
             log.debug("%s failed to start", engine, exc_info=True)
-            problems.append(f"{engine} failed to start: {ex}")
-    if not js_runtime:
-        if not no_rules and not problems:
-            return None, (
-                "install mw2slob[speech] or a JavaScript runtime (bun, node or deno)"
-            )
-        problems.append(f"{SRE} needs a JavaScript runtime (bun, node or deno)")
-    if no_rules:
-        problems.insert(0, f"no speech rules for {site_language} in {' or '.join(no_rules)}")
-    return None, "; ".join(problems)
+            failed.append(f"{engine} failed to start: {ex}")
+    raise SpeechUnavailable(language, available, failed, missing)
 
 
 def open_speaker(config: Config) -> Speaker:

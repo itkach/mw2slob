@@ -14,7 +14,6 @@ from typing import Tuple
 import slob
 
 from . import convert
-from . import js_host
 from . import math_render
 from . import math_speech
 from . import siteinfo as si
@@ -64,8 +63,6 @@ class Defaults:
     workdir = "."
     min_bin_size = 384
     observer = default_observer()
-    no_math_speech = False
-    js_runtime = None
     html_encoding = "utf-8"
 
 
@@ -155,6 +152,7 @@ def safe_convert(
             INTERWIKI,
             speak if SPEECH else None,
             render if RENDER else None,
+            SPEECH.language if SPEECH and SPEECH.mark_language else None,
         )
         return title, aliases, html, None
     except KeyboardInterrupt:
@@ -241,8 +239,7 @@ def create_slob(
     workdir=Defaults.workdir,
     min_bin_size=Defaults.min_bin_size,
     math_rendering: Optional[Tuple[math_render.Config, str, str]] = None,
-    no_math_speech=Defaults.no_math_speech,
-    js_runtime=Defaults.js_runtime,
+    speech: Optional[Tuple[math_speech.Config, str]] = None,
     observer=Defaults.observer,
     tags: Optional[Mapping[str, str]] = None,
     html_encoding=Defaults.html_encoding,
@@ -250,7 +247,8 @@ def create_slob(
 ):
     """math_rendering is what math_render.configure gives, for formulas
     rendered at build time, or None, for formulas rendered in the dictionary
-    reader."""
+    reader. speech is what math_speech.configure gives, or None, for formulas
+    without spoken descriptions."""
 
     with slob.create(
         outname,
@@ -285,11 +283,10 @@ def create_slob(
         else:
             p("Math: rendered in the browser\n")
 
-        js_runtime_path = js_host.find_js_runtime(js_runtime)
-        speech = None
-        if not no_math_speech:
-            speech, description = math_speech.configure(info.sitelang, js_runtime_path)
-            p(f"Math speech: {description if speech else 'off, ' + description}\n")
+        speech_config = None
+        if speech:
+            speech_config, description = speech
+            p(f"Math speech: {description}\n")
 
         math_in_reader = run(
             slb,
@@ -298,7 +295,7 @@ def create_slob(
             info.interwikimap,
             info.namespaces,
             html_encoding,
-            speech,
+            speech_config,
             render,
         )
 

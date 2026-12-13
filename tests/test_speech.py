@@ -73,9 +73,48 @@ def test_sre_unknown_language(js_runtime):
 
 
 def test_no_speech_rules(js_runtime):
-    config, reason = math_speech.configure("uk", js_runtime)
-    assert config is None
-    assert reason == "no speech rules for uk in MathCAT or Speech Rule Engine"
+    with pytest.raises(math_speech.SpeechUnavailable) as raised:
+        math_speech.configure("uk", js_runtime)
+    assert str(raised.value) == "no speech rules for uk in MathCAT or Speech Rule Engine"
+    assert raised.value.language == "uk"
+    assert set(raised.value.available) == {math_speech.MATHCAT, math_speech.SRE}
+    assert (raised.value.failed, raised.value.missing) == ([], [])
+    assert "en" in raised.value.available[math_speech.MATHCAT]
+    assert "it" in raised.value.available[math_speech.SRE]
+
+
+def test_sre_languages_without_braille(js_runtime):
+    host = math_speech._open_host(math_speech.SRE, js_runtime)
+    try:
+        languages = host.call("languages").split()
+    finally:
+        host.close()
+    assert "it" in languages
+    assert "nemeth" not in languages
+    assert "euro" not in languages
+
+
+@pytest.mark.parametrize(
+    "site_language, language, speech_language, marked",
+    [
+        ("en", None, "en", False),
+        ("pt-br", None, "pt", False),
+        ("uk", "en", "en", True),
+        ("uk", "EN", "en", True),
+        ("de", "de", "de", False),
+    ],
+)
+def test_speech_language(js_runtime, site_language, language, speech_language, marked):
+    """Formulas are marked with the speech language when it isn't the
+    site's"""
+    config, _ = math_speech.configure(site_language, js_runtime, language)
+    assert (config.language, config.mark_language) == (speech_language, marked)
+
+
+def test_speech_language_without_rules(js_runtime):
+    with pytest.raises(math_speech.SpeechUnavailable) as raised:
+        math_speech.configure("en", js_runtime, "xx")
+    assert raised.value.language == "xx"
 
 
 @pytest.fixture
@@ -85,12 +124,57 @@ def sre_broken(monkeypatch, tmp_path):
 
 @pytest.mark.parametrize("language", ["it", "uk"])
 def test_sre_fails_to_start(sre_broken, js_runtime, language):
-    """Leaves the build without speech, rather than stopping it"""
-    config, reason = math_speech.configure(language, js_runtime)
-    assert config is None
-    assert reason.startswith(
+    with pytest.raises(math_speech.SpeechUnavailable) as raised:
+        math_speech.configure(language, js_runtime)
+    assert str(raised.value).startswith(
         f"no speech rules for {language} in MathCAT; Speech Rule Engine failed to start: "
     )
+    assert list(raised.value.available) == [math_speech.MATHCAT]
+    assert raised.value.missing == []
+
+
+@pytest.fixture
+def no_wasmtime(monkeypatch):
+    def unavailable():
+        raise ImportError("No module named 'wasmtime'")
+
+    monkeypatch.setattr(math_speech, "WasmtimeHost", unavailable)
+
+
+def test_no_speech_engine(no_wasmtime):
+    """Without wasmtime or a JavaScript runtime"""
+    with pytest.raises(math_speech.SpeechUnavailable) as raised:
+        math_speech.configure("en")
+    assert str(raised.value) == "no speech engine available"
+    assert raised.value.available == {}
+    assert raised.value.missing == [math_speech.MATHCAT, math_speech.SRE]
+
+
+@pytest.fixture
+def wasmtime_only(monkeypatch, js_runtime):
+    """MathCAT runs as with wasmtime, without a JavaScript runtime given"""
+    monkeypatch.setattr(
+        math_speech,
+        "WasmtimeHost",
+        lambda: math_speech.JSHost(
+            js_runtime,
+            math_speech.MATHCAT_JS_HOST,
+            math_speech.MATHCAT_WASM,
+            deno_permissions=["--allow-read"],
+        ),
+    )
+
+
+def test_mathcat_only(wasmtime_only):
+    """Its languages, for another language to be chosen"""
+    with pytest.raises(math_speech.SpeechUnavailable) as raised:
+        math_speech.configure("uk")
+    assert str(raised.value) == (
+        "no speech rules for uk in MathCAT; "
+        "Speech Rule Engine needs a JavaScript runtime (bun, node or deno)"
+    )
+    assert "en" in raised.value.available[math_speech.MATHCAT]
+    assert raised.value.missing == [math_speech.SRE]
 
 
 def test_sre_fails_to_start_mathcat_language(sre_broken, js_runtime):

@@ -73,7 +73,7 @@ def paragraphs(formulas: dict) -> str:
     )
 
 
-def convert_article(text: str, render=None, speak=None) -> str:
+def convert_article(text: str, render=None, speak=None, speech_lang=None) -> str:
     params = convert.ConvertParams(
         title="Test",
         aliases=[],
@@ -86,7 +86,9 @@ def convert_article(text: str, render=None, speak=None) -> str:
         remove_embedded_bg="",
         ensure_ext_image_urls=False,
     )
-    return convert.convert(params, [], {}, {}, speak=speak, render=render).decode("utf-8")
+    return convert.convert(
+        params, [], {}, {}, speak=speak, render=render, speech_lang=speech_lang
+    ).decode("utf-8")
 
 
 def by_id(converted: str) -> dict:

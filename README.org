@@ -120,11 +120,20 @@
     pip install 'mw2slob[speech] @ git+https://github.com/itkach/mw2slob.git'
     #+END_SRC
     or a JavaScript runtime, as for rendering formulas. Without either,
-    dictionaries are made without math speech.
+    ~mw2slob~ stops, unless told to leave the descriptions out with
+    ~--no-math-speech~.
 
     For languages MathCAT has no speech rules for, such as Italian,
     Catalan or Korean, the descriptions are made by [[https://github.com/Speech-Rule-Engine/speech-rule-engine][Speech Rule Engine]],
     which needs a JavaScript runtime.
+
+    The descriptions are in the site's language. For a site in a
+    language neither has speech rules for, such as Ukrainian, ~mw2slob~
+    stops and lists the languages there are: choose one with
+    ~--math-speech-language~, such as ~--math-speech-language en~, or
+    leave the descriptions out with ~--no-math-speech~. Descriptions in
+    a language other than the site's are marked with it (~lang~), so
+    dictionary readers can read them aloud in that language.
 
 
 ** Usage

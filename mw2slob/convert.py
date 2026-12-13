@@ -503,11 +503,12 @@ def keep_normalized_tex(doc):
             item.set("data-tex-normalized", mathml[0].get("alttext"))
 
 
-def add_math_speech(doc, speak: Callable[[str], Optional[str]]):
+def add_math_speech(doc, speak: Callable[[str], Optional[str]], lang: Optional[str] = None):
     """Gives each formula a spoken description, made by speak from the
     formula's MathML, as the aria-label of the element MathJax renders the
     formula from, which goes to the rendered formula (see wiki2jax.mjs and
-    render_math)."""
+    render_math), with lang, the language of the description, if it isn't
+    the article's."""
     for item in SEL_MW_MATH_ELEMENT(doc):
         mathml = SEL_MATHML(item)
         if mathml:
@@ -515,6 +516,8 @@ def add_math_speech(doc, speak: Callable[[str], Optional[str]]):
             if speech:
                 item.set("role", "math")
                 item.set("aria-label", speech)
+                if lang:
+                    item.set("lang", lang)
 
 
 def is_alone(item) -> bool:
@@ -542,7 +545,7 @@ def use_mathml(item) -> bool:
         for name in ("data-tex", "data-tex-normalized", "data-display"):
             item.attrib.pop(name, None)
         return True
-    for name in ("role", "aria-label"):
+    for name in ("role", "aria-label", "lang"):
         if name in item.attrib:
             mathml.set(name, item.get(name))
     # The MathML a span holds is inline even when the formula isn't
@@ -558,7 +561,7 @@ def render_math(
 ) -> Tuple[List[str], bool]:
     """Replaces each formula wiki2jax.mjs would render with a placeholder
     (MATH_PLACEHOLDER) for its HTML rendered by render, laid out as
-    wiki2jax.mjs lays it out, with its spoken description (see
+    wiki2jax.mjs lays it out, with its spoken description and language (see
     add_math_speech). A formula whose TeX MathJax renders only as an error is
     left as its MathML, if it has any (see use_mathml). Returns the HTML in
     placeholder order, and whether any formula is left for wiki2jax.mjs to
@@ -579,6 +582,7 @@ def render_math(
             "inline": item.get("data-display") == "inline",
             "normalized": item.get("data-tex-normalized"),
             "label": item.get("aria-label") if item.get("role") == "math" else None,
+            "lang": item.get("lang"),
         }
         for item, tex in items
     ]
@@ -604,7 +608,10 @@ def convert(
     interwiki: Mapping[str, str],
     speak: Optional[Callable[[str], Optional[str]]] = None,
     render: Optional[Callable[[List[dict]], List[Optional[str]]]] = None,
+    speech_lang: Optional[str] = None,
 ):
+    """speech_lang is the language speak speaks, if it isn't the article's
+    (see add_math_speech)."""
     (
         title,
         _,
@@ -622,7 +629,7 @@ def convert(
 
     keep_normalized_tex(doc)
     if speak:
-        add_math_speech(doc, speak)
+        add_math_speech(doc, speak, speech_lang)
 
     x_url = functools.partial(
         convert_url,
