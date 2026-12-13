@@ -267,6 +267,9 @@ def convert_url(
     >>> convert_url('/wiki/Ab_Def#xyz', title='Ab Def')
     '#xyz'
 
+    >>> convert_url('http://たてかべ和也：Tatekabe%20Kazuya')
+    'http://たてかべ和也：Tatekabe%20Kazuya'
+
     """
     if site_articlepath is None:
         site_articlepath = articlepath
@@ -274,7 +277,12 @@ def convert_url(
         namespaces = {}
     if interwiki is None:
         interwiki = {}
-    parsed = urlparse(url)._asdict()
+    try:
+        parsed = urlparse(url)._asdict()
+    except ValueError:
+        # Malformed links, such as a host name with a full-width colon, are
+        # left as they are
+        return url
 
     if parsed["netloc"]:
         if not parsed["scheme"]:
