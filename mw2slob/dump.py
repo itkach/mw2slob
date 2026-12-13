@@ -51,7 +51,7 @@ def get_outname(args):
 def get_siteinfo(args):
     siteinfo_path = args.siteinfo
     if not siteinfo_path:
-        siteinfo_path = replace_extensions(args.dump_file, ["siteinfo", "json"])
+        siteinfo_path = dump_sidecar_path(args.dump_file, "siteinfo.json")
 
     with open(siteinfo_path) as siteinfo_file:
         siteinfo_dict = json.load(siteinfo_file)

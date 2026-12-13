@@ -491,7 +491,8 @@ def arg_parser():
         type=str,
         help=(
             "Path to Mediawiki siteinfo JSON file. "
-            "By default same as dump file name with .siteinfo.json exention"
+            "By default next to the first dump file, named after it without "
+            "the _chunk_N suffix and with .siteinfo.json extension"
         ),
     )
 
