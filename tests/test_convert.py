@@ -109,6 +109,21 @@ def test_left_for_reader():
     assert convert.MATH_JAX_SCRIPTS in converted
 
 
+@both_forms
+def test_speech_of_mathml(native):
+    """The formula's MathML alone is spoken, without the text after it"""
+    spoken = []
+    formula = Formula("a", mathml="<mi>a</mi>", native=native)
+    convert_article(
+        article(f"<p>Before {formula.html()} after.</p>"),
+        lambda formulas: ["<svg></svg>"] * len(formulas),
+        speak=lambda mathml: spoken.append(mathml) or "a",
+    )
+    [mathml] = spoken
+    assert mathml.startswith("<math") and mathml.endswith("</math>")
+    assert "<mi>a</mi>" in mathml
+
+
 def error(formulas):
     """MathJax's rendering of TeX it can't make sense of"""
     return ['<svg data-mjx-error="x"></svg>'] * len(formulas)

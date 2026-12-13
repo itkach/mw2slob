@@ -511,7 +511,7 @@ def add_math_speech(doc, speak: Callable[[str], Optional[str]]):
     for item in SEL_MW_MATH_ELEMENT(doc):
         mathml = SEL_MATHML(item)
         if mathml:
-            speech = speak(lxml.etree.tostring(mathml[0], encoding="unicode"))
+            speech = speak(lxml.etree.tostring(mathml[0], encoding="unicode", with_tail=False))
             if speech:
                 item.set("role", "math")
                 item.set("aria-label", speech)
