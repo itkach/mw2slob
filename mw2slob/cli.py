@@ -293,7 +293,14 @@ def arg_parser():
     base_parser = argparse.ArgumentParser(add_help=False)
 
     base_parser.add_argument(
-        "-o", "--output-file", type=str, help="Name of output slob file"
+        "-o",
+        "--output-file",
+        type=str,
+        help=(
+            "Name of output slob file. By default in the current directory, "
+            "named after the dump, without its _chunk_N suffix, or after the "
+            "CouchDB database"
+        ),
     )
 
     base_parser.add_argument(

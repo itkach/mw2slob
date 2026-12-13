@@ -43,8 +43,7 @@ def replace_extensions(path: str, new_exts: Iterable = ()) -> str:
 def get_outname(args):
     outname = args.output_file
     if outname is None:
-        basename = os.path.basename(args.dump_file[0])
-        outname = replace_extensions(basename, ["slob"])
+        outname = os.path.basename(dump_sidecar_path(args.dump_file, "slob"))
     return outname
 
 
