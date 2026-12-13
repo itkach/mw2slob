@@ -357,7 +357,7 @@ requires-dist = [
     { name = "cssutils" },
     { name = "lxml" },
     { name = "lxml-html-clean" },
-    { name = "slob", git = "https://github.com/itkach/slob.git" },
+    { name = "slob", git = "https://github.com/itkach/slob.git?rev=v1.1.0" },
     { name = "wasmtime", marker = "platform_machine == 'arm64' and sys_platform == 'darwin' and extra == 'speech' or platform_machine == 'x86_64' and ((sys_platform == 'darwin' and extra == 'speech') or (sys_platform == 'linux' and extra == 'speech')) or platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'speech' or (platform_machine == 'AMD64' or platform_machine == 'ARM64') and sys_platform == 'win32' and extra == 'speech'" },
 ]
 provides-extras = ["speech"]
@@ -438,8 +438,8 @@ wheels = [
 
 [[package]]
 name = "slob"
-version = "1.0.2"
-source = { git = "https://github.com/itkach/slob.git#a05d1b69f0d1b94ee10ea39fa40ac7f6a621990b" }
+version = "1.1.0"
+source = { git = "https://github.com/itkach/slob.git?rev=v1.1.0#1bfb05f63617ba62f8d534156dc8021be4385926" }
 dependencies = [
     { name = "pyicu" },
 ]
