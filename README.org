@@ -18,7 +18,6 @@
    - [[http://lxml.de][lxml]]
    - [[https://pythonhosted.org/cssselect/][cssselect]]
    - [[http://pythonhosted.org/cssutils/][cssutils]]
-   - [[https://www.crummy.com/software/BeautifulSoup/][BeautifulSoup]]
    - [[https://gitlab.pyicu.org/main/pyicu][PyICU]] (via Slob), which needs the ICU library itself
 
    Two native dependencies need a system library present before

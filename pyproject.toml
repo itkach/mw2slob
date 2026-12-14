@@ -18,7 +18,6 @@ dependencies = [
     "CouchDB",
     "cssselect",
     "cssutils",
-    "bs4",
     "lxml_html_clean",
 ]
 

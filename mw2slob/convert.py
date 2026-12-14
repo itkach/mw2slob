@@ -22,7 +22,6 @@ import lxml.html
 import lxml.html.clean
 from lxml.cssselect import CSSSelector
 from lxml.html import builder as E
-from lxml.html.soupparser import fromstring
 
 EM = E.ElementMaker()
 
@@ -625,7 +624,7 @@ def convert(
         ensure_ext_image_urls,
     ) = params
     text = NEWLINE_RE.sub("\n", text)
-    doc = fromstring(text)
+    doc = lxml.html.document_fromstring(text)
 
     keep_normalized_tex(doc)
     if speak:
