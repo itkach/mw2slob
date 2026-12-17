@@ -77,7 +77,7 @@
     To run a specific released version instead, name its tag in the
     URL:
     #+BEGIN_SRC sh
-    uvx --from git+https://github.com/itkach/mw2slob@1.5 mw2slob --help
+    uvx --from git+https://github.com/itkach/mw2slob@1.6 mw2slob --help
     #+END_SRC
 
     If ~mw2slob --version~ ever looks out of date right after a new
