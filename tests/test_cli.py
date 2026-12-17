@@ -66,8 +66,8 @@ def test_no_speech_rules():
     with pytest.raises(SystemExit) as exit:
         cli.math_speech_config(speech_args(), site("uk"))
     assert "spoken descriptions in uk: no speech rules for uk" in exit.value.code
-    assert "--math-speech-language" in exit.value.code
-    assert "--no-math-speech" in exit.value.code
+    assert "--math-speech-fallback" in exit.value.code
+    assert "--math-speech-language none" in exit.value.code
     assert ", en, " in exit.value.code
 
 
@@ -76,31 +76,46 @@ def test_no_speech_engine():
         math_speech.SpeechUnavailable("uk", {}, missing=[math_speech.MATHCAT, math_speech.SRE])
     )
     assert message == (
-        "Formulas can't be given spoken descriptions in uk: no speech engine available.\n"
+        "Formulas can't be given spoken descriptions in uk: MathCAT needs mw2slob[speech] "
+        "or a JavaScript runtime (bun, node or deno); Speech Rule Engine needs a "
+        "JavaScript runtime (bun, node or deno).\n"
         "Either\n"
         "  - install mw2slob[speech], or Bun, Node.js or Deno, making sure it's on PATH,\n"
         "  - give the JavaScript runtime to use with --js-runtime, or\n"
-        "  - leave them without spoken descriptions with --no-math-speech"
+        "  - leave them without spoken descriptions with --math-speech-language none"
     )
 
 
-def test_mathcat_only():
-    """Another language MathCAT has, or a JavaScript runtime for Speech Rule
-    Engine"""
+def test_other_languages():
+    """Which can be asked for as a fallback too, as every engine ran"""
     message = cli.speech_unavailable(
         math_speech.SpeechUnavailable(
-            "uk", {math_speech.MATHCAT: ["en", "de"]}, missing=[math_speech.SRE]
+            "uk", {math_speech.MATHCAT: ["en", "de"], math_speech.SRE: ["en", "it"]}
         )
     )
     assert message == (
         "Formulas can't be given spoken descriptions in uk: no speech rules for uk in "
-        "MathCAT; Speech Rule Engine needs a JavaScript runtime (bun, node or deno).\n"
+        "MathCAT or Speech Rule Engine.\n"
         "Either\n"
-        "  - have them spoken in another language with --math-speech-language,\n"
-        "    one of de, en,\n"
+        "  - have them spoken in another language with --math-speech-language or\n"
+        "    --math-speech-fallback,\n"
+        "    one of de, en, it, or\n"
+        "  - leave them without spoken descriptions with --math-speech-language none or\n"
+        "    --math-speech-fallback none"
+    )
+
+
+def test_sre_without_js_runtime():
+    message = cli.speech_unavailable(
+        math_speech.SpeechUnavailable("it", {}, missing=[math_speech.SRE])
+    )
+    assert message == (
+        "Formulas can't be given spoken descriptions in it: Speech Rule Engine needs a "
+        "JavaScript runtime (bun, node or deno).\n"
+        "Either\n"
         "  - install Bun, Node.js or Deno, making sure it's on PATH,\n"
         "  - give the JavaScript runtime to use with --js-runtime, or\n"
-        "  - leave them without spoken descriptions with --no-math-speech"
+        "  - leave them without spoken descriptions with --math-speech-language none"
     )
 
 
@@ -121,15 +136,7 @@ def test_engines_fail_to_start():
         "Speech Rule Engine failed to start: boom.\n"
         "Either\n"
         "  - give another JavaScript runtime with --js-runtime, or\n"
-        "  - leave them without spoken descriptions with --no-math-speech"
-    )
-
-
-def test_one_option():
-    message = cli.speech_unavailable(math_speech.SpeechUnavailable("en", {}))
-    assert message == (
-        "Formulas can't be given spoken descriptions in en: no speech engine available.\n"
-        "Leave them without spoken descriptions with --no-math-speech."
+        "  - leave them without spoken descriptions with --math-speech-language none"
     )
 
 
@@ -144,7 +151,7 @@ def test_speech_language_unavailable(monkeypatch):
     monkeypatch.setattr(cli.math_speech, "configure", configure)
     with pytest.raises(SystemExit) as exit:
         cli.math_speech_config(speech_args("--math-speech-language", "en"), site("uk"))
-    assert "spoken descriptions in en: no speech engine available" in exit.value.code
+    assert "spoken descriptions in en: MathCAT needs" in exit.value.code
 
 
 def test_math_speech_language():
@@ -152,20 +159,69 @@ def test_math_speech_language():
     assert (config.language, config.mark_language) == ("en", True)
 
 
+def test_speech_defaults():
+    args = speech_args()
+    assert (args.math_speech_language, args.math_speech_fallback) == ("site", "error")
+
+
+def test_site_language():
+    config, _ = cli.math_speech_config(speech_args("--math-speech-language", "site"), site("de"))
+    assert (config.language, config.mark_language) == ("de", False)
+
+
+def test_fallback_error():
+    with pytest.raises(SystemExit) as exit:
+        cli.math_speech_config(speech_args("--math-speech-fallback", "error"), site("uk"))
+    assert "spoken descriptions in uk: no speech rules for uk" in exit.value.code
+
+
 def test_no_math_speech():
-    assert cli.math_speech_config(speech_args("--no-math-speech"), site("uk")) is None
+    assert cli.math_speech_config(speech_args("--math-speech-language", "none"), site("uk")) is None
 
 
-def test_speech_options_exclusive(capsys):
+def test_fallback():
+    config, _ = cli.math_speech_config(speech_args("--math-speech-fallback", "en"), site("uk"))
+    assert (config.language, config.mark_language) == ("en", True)
+
+
+def test_fallback_unused():
+    """Where there are speech rules for the site's language"""
+    config, _ = cli.math_speech_config(speech_args("--math-speech-fallback", "en"), site("de"))
+    assert (config.language, config.mark_language) == ("de", False)
+
+
+def test_fallback_none(capsys):
+    assert cli.math_speech_config(speech_args("--math-speech-fallback", "none"), site("uk")) is None
+    assert "Math speech: none, as there are no speech rules for uk" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("option", ["--math-speech-language", "--math-speech-fallback"])
+@pytest.mark.parametrize("language", ["pt-br", "uk"])
+def test_language_without_rules_rejected(capsys, option, language):
     with pytest.raises(SystemExit):
-        speech_args("--no-math-speech", "--math-speech-language", "en")
-    assert "not allowed with" in capsys.readouterr().err
+        speech_args(option, language)
+    assert f"invalid choice: '{language}'" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("fallback", ["en", "none"])
+def test_fallback_engine_missing(monkeypatch, fallback):
+    """Which might have had speech rules for the site's language"""
+
+    def configure(site_language, js_runtime, language):
+        raise math_speech.SpeechUnavailable(
+            language or site_language, {math_speech.MATHCAT: ["en"]}, missing=[math_speech.SRE]
+        )
+
+    monkeypatch.setattr(cli.math_speech, "configure", configure)
+    with pytest.raises(SystemExit) as exit:
+        cli.math_speech_config(speech_args("--math-speech-fallback", fallback), site("uk"))
+    assert "spoken descriptions in uk" in exit.value.code
 
 
 @pytest.mark.parametrize("command", [["dump", "x"], ["scrape", "x"]])
 def test_option_prefix_rejected(command, capsys):
-    """Rather than taken for --no-math-speech"""
+    """Rather than taken for --math-speech-language"""
     cli.arg_parser().parse_args(command)
     with pytest.raises(SystemExit):
-        cli.arg_parser().parse_args([*command, "--no-math"])
-    assert "unrecognized arguments: --no-math" in capsys.readouterr().err
+        cli.arg_parser().parse_args([*command, "--math-speech-lang"])
+    assert "unrecognized arguments: --math-speech-lang" in capsys.readouterr().err

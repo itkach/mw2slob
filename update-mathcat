@@ -3,7 +3,9 @@
 #
 # Updates the MathCAT crate to the latest compatible release (recorded in
 # mathcat/Cargo.lock), compiles mathcat/ to WebAssembly and copies the
-# module to mw2slob/speech/mathcat.wasm. Needs Rust with rustup.
+# module to mw2slob/speech/mathcat.wasm, and the languages it has speech
+# rules for to mw2slob/speech/mathcat-languages.txt. Needs Rust with rustup,
+# and Node.js.
 #
 # Usage: ./update-mathcat
 
@@ -33,6 +35,24 @@ RUSTFLAGS='--cfg getrandom_backend="unsupported"' \
 mkdir -p "$DEST"
 cp "$BUILD_DIR/$TARGET/release/mw2slob_mathcat.wasm" "$DEST/mathcat.wasm"
 
+# The text of MathCAT's response to a request on stdin, or the error it
+# reports
+response_text() {
+  node -e '
+    const response = JSON.parse(require("fs").readFileSync(0, "utf8"));
+    if (response.status) {
+      console.error(response.text);
+      process.exit(1);
+    }
+    console.log(response.text);
+  '
+}
+
+# mw2slob offers these languages without starting MathCAT
+echo '{"call": "languages"}' | node "$DEST/mathcat.mjs" "$DEST/mathcat.wasm" \
+  | response_text > "$DEST/mathcat-languages.txt"
+
 echo ""
 echo "MathCAT $(cargo pkgid mathcat | sed 's/.*[@#]//') built into $DEST/mathcat.wasm"
 ls -la "$DEST/mathcat.wasm"
+echo "Languages: $(cat "$DEST/mathcat-languages.txt")"

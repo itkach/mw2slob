@@ -2,15 +2,17 @@
 # update-sre - Install Speech Rule Engine for mw2slob's formula speech
 #
 # Installs the latest Speech Rule Engine 4, its stable line, and copies its
-# bundle, speech rules and license to mw2slob/speech/sre/. mw2slob uses it
-# for languages MathCAT has no speech rules for.
+# bundle, speech rules and license to mw2slob/speech/sre/, and the
+# languages it has speech rules for to mw2slob/speech/sre-languages.txt.
+# mw2slob uses it for languages MathCAT has no speech rules for.
 #
 # Usage: ./update-sre
 
 set -e
 
 PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
-DEST="$PROJECT_DIR/mw2slob/speech/sre"
+SPEECH_DIR="$PROJECT_DIR/mw2slob/speech"
+DEST="$SPEECH_DIR/sre"
 PKG="speech-rule-engine"
 
 # Install into a temporary directory, removed on exit, so the project has
@@ -36,5 +38,23 @@ mkdir -p "$DEST"
 cp "$SRE_DIR/lib/sre.js" "$SRE_DIR/LICENSE" "$DEST/"
 cp -R "$SRE_DIR/lib/mathmaps" "$DEST/"
 
+# The text of Speech Rule Engine's response to a request on stdin, or the
+# error it reports
+response_text() {
+  node -e '
+    const response = JSON.parse(require("fs").readFileSync(0, "utf8"));
+    if (response.status) {
+      console.error(response.text);
+      process.exit(1);
+    }
+    console.log(response.text);
+  '
+}
+
+# mw2slob offers these languages without starting Speech Rule Engine
+echo '{"call": "languages"}' | node "$SPEECH_DIR/sre.mjs" \
+  | response_text > "$SPEECH_DIR/sre-languages.txt"
+
 echo ""
 echo "$PKG $(node -p 'require(process.argv[1]).version' "$SRE_DIR/package.json") installed into $DEST"
+echo "Languages: $(cat "$SPEECH_DIR/sre-languages.txt")"

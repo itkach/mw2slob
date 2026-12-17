@@ -23,6 +23,15 @@ def cli_siteinfo(args):
 
 CLI_TAGS = ("license.name", "license.url", "created.by", "uri", "created.by")
 
+# Given for --math-speech-language or --math-speech-fallback, leaves formulas
+# without spoken descriptions
+NO_SPEECH = "none"
+# Given for --math-speech-language, the site's language
+SITE_LANGUAGE = "site"
+# Given for --math-speech-fallback, exits with an error when there are no
+# speech rules for the site's language
+ERROR = "error"
+
 
 def get_tags(args, info: siteinfo.Info):
 
@@ -93,17 +102,26 @@ def math_rendering(args):
     return rendering
 
 
+def fallback_applies(ex: math_speech.SpeechUnavailable) -> bool:
+    """Whether --math-speech-fallback is used for what ex says is unavailable:
+    only when no engine has speech rules for the language, rather than when
+    those that have can't run"""
+    return not (ex.missing or ex.failed)
+
+
 def speech_unavailable(ex: math_speech.SpeechUnavailable) -> str:
     """Why formulas can't be given spoken descriptions, and what can be done
     about it: another language, if an engine has others, installing what the
     engines that can't run need, another JavaScript runtime, if engines
     failed to start, or none"""
     options = []
+    fallback = fallback_applies(ex)
     if ex.available:
         languages = sorted({language for languages in ex.available.values() for language in languages})
         options.append(
-            "have them spoken in another language with --math-speech-language,\n"
-            f"    one of {', '.join(languages)}"
+            "have them spoken in another language with --math-speech-language"
+            + (" or\n    --math-speech-fallback" if fallback else "")
+            + f",\n    one of {', '.join(languages)}"
         )
     if ex.missing:
         options.append(
@@ -114,10 +132,11 @@ def speech_unavailable(ex: math_speech.SpeechUnavailable) -> str:
         options.append("give the JavaScript runtime to use with --js-runtime")
     elif ex.failed:
         options.append("give another JavaScript runtime with --js-runtime")
-    options.append("leave them without spoken descriptions with --no-math-speech")
+    options.append(
+        "leave them without spoken descriptions with --math-speech-language none"
+        + (" or\n    --math-speech-fallback none" if fallback else "")
+    )
     reason = f"Formulas can't be given spoken descriptions in {ex.language}: {ex}.\n"
-    if len(options) == 1:
-        return f"{reason}{options[0][0].upper()}{options[0][1:]}."
     return (
         f"{reason}Either\n"
         + ",\n".join(f"  - {option}" for option in options[:-1])
@@ -127,17 +146,31 @@ def speech_unavailable(ex: math_speech.SpeechUnavailable) -> str:
 
 def math_speech_config(args, info):
     """What math_speech.configure gives for the language asked for with
-    --math-speech-language, by default the site's, or None with
-    --no-math-speech. Exits if formulas can't be given spoken descriptions in
-    the language, rather than build a dictionary whose formulas read-aloud
-    skips: a message about it would be lost in the build's output."""
-    if args.no_math_speech:
+    --math-speech-language, or for the one asked for with
+    --math-speech-fallback if there are no speech rules for it; None if
+    either asked for none. Exits if formulas can't be given spoken
+    descriptions in the language, rather than build a dictionary whose
+    formulas read-aloud skips: a message about it would be lost in the
+    build's output."""
+    language = args.math_speech_language
+    if language == NO_SPEECH:
         return None
     js_runtime = js_host.find_js_runtime(args.js_runtime)
     try:
-        return math_speech.configure(info.sitelang, js_runtime, args.math_speech_language)
+        return math_speech.configure(
+            info.sitelang, js_runtime, None if language == SITE_LANGUAGE else language
+        )
     except math_speech.SpeechUnavailable as ex:
-        sys.exit(speech_unavailable(ex))
+        fallback = args.math_speech_fallback
+        if fallback == ERROR or not fallback_applies(ex):
+            sys.exit(speech_unavailable(ex))
+        if fallback == NO_SPEECH:
+            print(f"Math speech: none, as there are no speech rules for {ex.language}")
+            return None
+        try:
+            return math_speech.configure(info.sitelang, js_runtime, fallback)
+        except math_speech.SpeechUnavailable as ex:
+            sys.exit(speech_unavailable(ex))
 
 
 def run(outname, info, articles, args, math, speech):
@@ -343,9 +376,9 @@ def arg_parser():
     parser_siteinfo.add_argument("--api-path", default="/w/api.php")
     parser_siteinfo.set_defaults(func=cli_siteinfo)
 
-    # The commands building dictionaries take options only in full: an option
-    # that's gone, such as --no-math, would otherwise be taken for one it's a
-    # prefix of, such as --no-math-speech
+    # The commands building dictionaries take options only in full, so that
+    # one misspelled, or no longer there, is reported rather than taken for an
+    # option it's a prefix of
     base_parser = argparse.ArgumentParser(add_help=False)
 
     base_parser.add_argument(
@@ -519,25 +552,33 @@ def arg_parser():
         ),
     )
 
-    speech_options = base_parser.add_mutually_exclusive_group()
+    speech_languages = sorted(
+        {language for languages in math_speech.LANGUAGES.values() for language in languages}
+    )
 
-    speech_options.add_argument(
+    base_parser.add_argument(
         "--math-speech-language",
-        type=str,
+        choices=[SITE_LANGUAGE, NO_SPEECH, *speech_languages],
+        default=SITE_LANGUAGE,
         help=(
             "Language of the spoken descriptions formulas get (used by "
-            "read-aloud in dictionary readers), such as en or pt-br, for a "
-            "site in a language there are no speech rules for. Default: the "
-            "site's language"
+            f"read-aloud in dictionary readers): {SITE_LANGUAGE} for the "
+            f"site's language, {NO_SPEECH} to leave them out, or a supported "
+            "language code. "
+            f"Default: {SITE_LANGUAGE}"
         ),
     )
 
-    speech_options.add_argument(
-        "--no-math-speech",
-        action="store_true",
+    base_parser.add_argument(
+        "--math-speech-fallback",
+        choices=[ERROR, NO_SPEECH, *speech_languages],
+        default=ERROR,
         help=(
-            "Do not give formulas spoken descriptions (used by read-aloud "
-            "in dictionary readers)"
+            "What to do when there are no speech rules for the site's "
+            f"language: {ERROR} to exit with an error, before building anything, "
+            f"{NO_SPEECH} to leave the spoken descriptions out, or a supported "
+            "language code to have them in that language. "
+            f"Default: {ERROR}"
         ),
     )
 

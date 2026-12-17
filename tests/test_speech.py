@@ -41,7 +41,7 @@ def test_sre_speech(speaker):
     assert speaker.speak(ANNOTATED) == "x quadrato"
 
 
-@pytest.mark.parametrize("speaker", ["de", "pt-br"], indirect=True)
+@pytest.mark.parametrize("speaker", ["de"], indirect=True)
 def test_mathcat_preferred(speaker):
     assert speaker.config.engine == math_speech.MATHCAT
     assert speaker.speak(FRACTION)
@@ -98,9 +98,7 @@ def test_sre_languages_without_braille(js_runtime):
     "site_language, language, speech_language, marked",
     [
         ("en", None, "en", False),
-        ("pt-br", None, "pt", False),
         ("uk", "en", "en", True),
-        ("uk", "EN", "en", True),
         ("de", "de", "de", False),
     ],
 )
@@ -117,19 +115,23 @@ def test_speech_language_without_rules(js_runtime):
     assert raised.value.language == "xx"
 
 
+def test_regional_variant_without_rules(js_runtime):
+    """Rather than taken for its base language, which it isn't"""
+    with pytest.raises(math_speech.SpeechUnavailable) as raised:
+        math_speech.configure("pt-br", js_runtime)
+    assert str(raised.value) == "no speech rules for pt-br in MathCAT or Speech Rule Engine"
+
+
 @pytest.fixture
 def sre_broken(monkeypatch, tmp_path):
     monkeypatch.setattr(math_speech, "SRE_JS_HOST", str(tmp_path / "missing.mjs"))
 
 
-@pytest.mark.parametrize("language", ["it", "uk"])
-def test_sre_fails_to_start(sre_broken, js_runtime, language):
+def test_sre_fails_to_start(sre_broken, js_runtime):
     with pytest.raises(math_speech.SpeechUnavailable) as raised:
-        math_speech.configure(language, js_runtime)
-    assert str(raised.value).startswith(
-        f"no speech rules for {language} in MathCAT; Speech Rule Engine failed to start: "
-    )
-    assert list(raised.value.available) == [math_speech.MATHCAT]
+        math_speech.configure("it", js_runtime)
+    assert str(raised.value).startswith("Speech Rule Engine failed to start: ")
+    assert raised.value.available == {}
     assert raised.value.missing == []
 
 
@@ -145,7 +147,10 @@ def test_no_speech_engine(no_wasmtime):
     """Without wasmtime or a JavaScript runtime"""
     with pytest.raises(math_speech.SpeechUnavailable) as raised:
         math_speech.configure("en")
-    assert str(raised.value) == "no speech engine available"
+    assert str(raised.value) == (
+        "MathCAT needs mw2slob[speech] or a JavaScript runtime (bun, node or deno); "
+        "Speech Rule Engine needs a JavaScript runtime (bun, node or deno)"
+    )
     assert raised.value.available == {}
     assert raised.value.missing == [math_speech.MATHCAT, math_speech.SRE]
 
@@ -165,16 +170,17 @@ def wasmtime_only(monkeypatch, js_runtime):
     )
 
 
-def test_mathcat_only(wasmtime_only):
-    """Its languages, for another language to be chosen"""
+def test_sre_language_without_js_runtime(wasmtime_only):
     with pytest.raises(math_speech.SpeechUnavailable) as raised:
-        math_speech.configure("uk")
-    assert str(raised.value) == (
-        "no speech rules for uk in MathCAT; "
-        "Speech Rule Engine needs a JavaScript runtime (bun, node or deno)"
-    )
-    assert "en" in raised.value.available[math_speech.MATHCAT]
+        math_speech.configure("it")
+    assert str(raised.value) == "Speech Rule Engine needs a JavaScript runtime (bun, node or deno)"
+    assert raised.value.available == {}
     assert raised.value.missing == [math_speech.SRE]
+
+
+def test_mathcat_language_without_js_runtime(wasmtime_only):
+    config, _ = math_speech.configure("de")
+    assert config.engine == math_speech.MATHCAT
 
 
 def test_sre_fails_to_start_mathcat_language(sre_broken, js_runtime):
