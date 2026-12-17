@@ -10,19 +10,24 @@
 
 ** Installation
 
-   ~mw2slob~ requires Python 3.11 or newer and depends on the
-   following components:
+   ~mw2slob~ requires Python 3.11 or newer and a JavaScript runtime,
+   [[https://bun.sh][Bun]], [[https://nodejs.org][Node.js]] or [[https://deno.com][Deno]], which is used to render formulas and give
+   them spoken descriptions when a dictionary is compiled. Install one of
+   them first. ~mw2slob~ uses the first of these it finds on ~PATH~,
+   or the one given with ~--js-runtime~.
 
-   - [[https://github.com/itkach/slob/][Slob]] (not published on PyPI - installed straight from GitHub, see below)
+   ~mw2slob~ depends on the following Python components:
+
+   - [[https://github.com/itkach/slob/][slob]] (not published on PyPI - installed straight from GitHub, see below)
    - [[https://github.com/djc/couchdb-python/][couchdb-python]]
    - [[http://lxml.de][lxml]]
    - [[https://pythonhosted.org/cssselect/][cssselect]]
    - [[http://pythonhosted.org/cssutils/][cssutils]]
-   - [[https://gitlab.pyicu.org/main/pyicu][PyICU]] (via Slob), which needs the ICU library itself
+   - [[https://gitlab.pyicu.org/main/pyicu][PyICU]] (via ~slob~), which needs the ICU library itself
 
    Two native dependencies need a system library present before
    Python packaging can build them: ~lxml~ needs ~libxml2~/~libxslt~,
-   and PyICU (a dependency of Slob) needs ICU. Install those first.
+   and PyICU (a dependency of ~slob~) needs ICU. Install those first.
 
    On Ubuntu/Debian:
    #+BEGIN_SRC sh
@@ -92,38 +97,44 @@
     pip install git+https://github.com/itkach/mw2slob.git
     #+END_SRC
 
+#+html: <details><summary>Without a JavaScript runtime</summary>
+
+    Without a JavaScript runtime, ~mw2slob~ stops, unless told to make
+    dictionaries without it:
+
+    - ~--math-in-browser~ makes dictionaries with formulas include
+      MathJax, and formulas are rendered in the dictionary reader, when
+      an article is opened.
+    - The ~speech~ extra installs [[https://github.com/bytecodealliance/wasmtime-py][wasmtime]] (available for Linux, macOS
+      and Windows on x86-64 and ARM64), which runs MathCAT in
+      ~mw2slob~'s own process, so formulas still get spoken
+      descriptions in the languages MathCAT has speech rules for:
+      #+BEGIN_SRC sh
+      uv sync --extra speech
+      uvx --from 'mw2slob[speech] @ git+https://github.com/itkach/mw2slob' mw2slob --help
+      pip install 'mw2slob[speech] @ git+https://github.com/itkach/mw2slob.git'
+      #+END_SRC
+      Speech Rule Engine, for the other languages, can only run in a
+      JavaScript runtime.
+    - ~--math-speech-language none~ leaves the spoken descriptions out.
+
+#+html: </details>
+
 *** Math
 
-    ~mw2slob~ renders formulas to SVG with [[https://www.mathjax.org][MathJax]] when it makes a
-    dictionary, which needs a JavaScript runtime: [[https://bun.sh][Bun]], [[https://nodejs.org][Node.js]] or [[https://deno.com][Deno]].
-    It uses the first of these it finds on ~PATH~, or the one given
-    with ~--js-runtime~, and stops if there's none. With
-    ~--math-in-browser~, dictionaries include MathJax instead, and
-    formulas are rendered in the dictionary reader, when an article is
-    opened. So are formulas with text in a script MathJax's fonts
-    don't cover, such as Arabic, Thai or Chinese, which only the
-    reader can measure; dictionaries with such formulas include
-    MathJax too. Dictionaries without formulas rendered in the reader
-    don't include MathJax.
+    ~mw2slob~ renders formulas to SVG with [[https://www.mathjax.org][MathJax]] when it compiles a
+    dictionary. Formulas with text in a script MathJax's fonts don't
+    cover, such as Arabic, Thai or Chinese, can only be measured in
+    the dictionary reader, so they're rendered there, when an article
+    is opened; dictionaries with such formulas include MathJax.
+    Dictionaries without them don't.
 
 *** Math speech
 
     ~mw2slob~ gives each formula a spoken description, which
     dictionary readers can use to read articles aloud, math included.
-    The descriptions are made by [[https://github.com/daisy/MathCAT][MathCAT]], which needs either the
-    ~speech~ extra, which installs [[https://github.com/bytecodealliance/wasmtime-py][wasmtime]] (available for Linux,
-    macOS and Windows on x86-64 and ARM64):
-    #+BEGIN_SRC sh
-    uv sync --extra speech
-    uvx --from 'mw2slob[speech] @ git+https://github.com/itkach/mw2slob' mw2slob --help
-    pip install 'mw2slob[speech] @ git+https://github.com/itkach/mw2slob.git'
-    #+END_SRC
-    or a JavaScript runtime, as for rendering formulas. Without either,
-    ~mw2slob~ stops, unless told to leave the descriptions out with
-    ~--math-speech-language none~.
-
-    For languages MathCAT has no speech rules for, the descriptions are
-    made by [[https://github.com/Speech-Rule-Engine/speech-rule-engine][Speech Rule Engine]], which needs a JavaScript runtime.
+    The descriptions are made by [[https://github.com/daisy/MathCAT][MathCAT]] or, for languages MathCAT
+    has no speech rules for, by [[https://github.com/Speech-Rule-Engine/speech-rule-engine][Speech Rule Engine]].
     ~mw2slob dump --help~ lists the languages there are speech rules for.
 
     The descriptions are in the language given with
@@ -265,8 +276,8 @@
     #+END_SRC
     ~uv sync~ installs pytest and [[https://playwright.dev/python/][Playwright]] (the ~dev~ dependency
     group) along with ~mw2slob~. The tests of formulas rendered when a
-    dictionary is made need a JavaScript runtime, as ~mw2slob~ does
-    (see [[*Math][Math]]), and those of formulas rendered in the dictionary reader
+    dictionary is compiled need a JavaScript runtime, as ~mw2slob~ does
+    (see [[*Installation][Installation]]), and those of formulas rendered in the dictionary reader
     need Google Chrome. Without them, those tests are skipped.
 
     Both typeset every command of MediaWiki's TeX, from a copy of its
