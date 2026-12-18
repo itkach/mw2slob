@@ -1,6 +1,6 @@
 * mw2slob
   This is a tool to convert MediaWiki content to [[https://github.com/itkach/slob][slob]] dictionaries
-  from [[https://dumps.wikimedia.org/other/enterprise_html/][Wikimedia Enterprise HTML Dumps]] or from CouchDB instances
+  from [[https://enterprise.wikimedia.com/docs/snapshot/][Wikimedia Enterprise HTML Dumps]] or from CouchDB instances
   created by [[https://github.com/itkach/mwscrape][mwscrape]].
 
   Using HTML dumps is recommended for most users. ~mwscrape~ downloads
@@ -153,11 +153,15 @@
 ** Usage
 
 *** With WE HTML Dumps
+    Dumps are available as snapshots with a free [[https://enterprise.wikimedia.com/][Wikimedia Enterprise]]
+    account. Follow the download instructions in the
+    [[https://enterprise.wikimedia.com/docs/snapshot/][snapshot documentation]] or use [[https://github.com/itkach/wme-download][wme-download]].
+
     #+BEGIN_SRC sh
       # get site's metadata ("siteinfo")
       mw2slob siteinfo http://en.wiktionary.org > enwikt.si.json
       # compile dictionary
-      mw2slob dump --siteinfo enwikt.si.json ./enwiktionary-NS0-20220120-ENTERPRISE-HTML.json.tar.gz -f wikt common
+      mw2slob dump --siteinfo enwikt.si.json ./enwiktionary_namespace_0.tar.gz -f wikt common
     #+END_SRC
 
     Note ~-f wikt common~ argument that specifies content filters to
@@ -237,7 +241,7 @@
 
     #+BEGIN_SRC sh
       mw2slob dump --siteinfo enwikt.si.json \
-              ./enwiktionary-NS0-20220420-ENTERPRISE-HTML.json.tar.gz \
+              ./enwiktionary_namespace_0.tar.gz \
               http://localhost:5984/enwikt-wiktionary \
               http://localhost:5984/enwikt-appendix \
               http://localhost:5984/enwikt-rhymes \
