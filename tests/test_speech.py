@@ -1,8 +1,12 @@
 """Spoken descriptions of formulas, by MathCAT or Speech Rule Engine."""
 
+import os
+import shutil
+
 import pytest
 
 from mw2slob import math_speech
+from mw2slob.js_host import JS_RUNTIMES, find_js_runtime
 
 FRACTION = "<math><mfrac><mi>a</mi><mi>b</mi></mfrac></math>"
 ENGLISH_FRACTION = "a over b"
@@ -60,6 +64,30 @@ def test_sre_failure(js_runtime, capfd):
     finally:
         speaker.close()
     assert capfd.readouterr().err == ""
+
+
+@pytest.mark.parametrize("runtime", JS_RUNTIMES)
+def test_sre_runs_on_its_own(runtime, tmp_path, monkeypatch):
+    """With nothing but the files mw2slob has, rather than packages or speech
+    rules in a node_modules above it, or packages Bun installs when it can't
+    find them"""
+    path = find_js_runtime(runtime)
+    if not path:
+        pytest.skip(f"no {runtime}")
+    speech_dir = tmp_path / "speech"
+    shutil.copytree(os.path.join(math_speech.SPEECH_DIR, "sre"), speech_dir / "sre")
+    shutil.copy(math_speech.SRE_JS_HOST, speech_dir)
+    monkeypatch.setattr(math_speech, "SRE_JS_HOST", str(speech_dir / "sre.mjs"))
+    # Bun installs nothing with a node_modules in the working directory
+    (tmp_path / "node_modules").mkdir()
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("NODE_PATH", raising=False)
+    config, reason = math_speech.configure("it", path)
+    speaker = math_speech.open_speaker(config)
+    try:
+        assert speaker.speak(FRACTION) == "a fratto b"
+    finally:
+        speaker.close()
 
 
 def test_sre_unknown_language(js_runtime):

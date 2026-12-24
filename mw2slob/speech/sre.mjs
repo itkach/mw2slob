@@ -17,6 +17,7 @@
 import { createRequire } from 'node:module';
 import process from 'node:process';
 import readline from 'node:readline';
+import { fileURLToPath } from 'node:url';
 
 // Responses are the only output. Speech Rule Engine's own messages are
 // dropped: they're about formulas it fails on, one or more for each, which
@@ -24,6 +25,10 @@ import readline from 'node:readline';
 // error or as no speech.
 console.log = console.info = console.warn = console.error = () => {};
 
+// Speech Rule Engine looks for its speech rules where SRE_JSON_PATH says,
+// then in a speech-rule-engine package Node can find, wherever it is
+// installed, then in lib/mathmaps next to sre.js
+process.env.SRE_JSON_PATH = fileURLToPath(new URL('./sre/mathmaps', import.meta.url));
 const sre = createRequire(import.meta.url)('./sre/sre.js');
 
 // Names languages, and nothing else: no name for a braille code
