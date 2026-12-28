@@ -61,6 +61,13 @@ mw2slob = ["css/**/*", "js/**/*", "images/**/*", "filters/**/*", "MathJax/**/*",
 # without extra configuration.
 [tool.setuptools_scm]
 
+# uv installs a checkout editable, so the code runs from it as it is, but the
+# version is recorded when it's installed. These make uv reinstall it when the
+# commit or tags change, which keeps the version current.
+# https://docs.astral.sh/uv/concepts/cache/#dynamic-metadata
+[tool.uv]
+cache-keys = [{ file = "pyproject.toml" }, { git = { commit = true, tags = true } }]
+
 [tool.pytest.ini_options]
 testpaths = ["tests", "mw2slob"]
 addopts = "--doctest-modules"
